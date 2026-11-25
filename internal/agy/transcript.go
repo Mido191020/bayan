@@ -45,7 +45,7 @@ type rawToolCall struct {
 }
 
 // LoadConversation parses an AGY transcript_full.jsonl (or fallback transcript.jsonl)
-// read-only, returning BiDi-rendered turns alongside untouched logical rawContent.
+// read-only, returning logical Markdown turns and extracted code blocks.
 func LoadConversation(agyDir, conversationID string) (*ConversationView, error) {
 	if !IsValidConversationID(conversationID) {
 		return nil, fmt.Errorf("invalid conversation id: %q", conversationID)
@@ -109,15 +109,15 @@ func LoadConversation(agyDir, conversationID string) (*ConversationView, error) 
 				continue
 			}
 			view.Turns = append(view.Turns, TurnMessage{
-				StepIndex:    step.StepIndex,
-				Role:         "user",
-				Type:         step.Type,
-				Status:       step.Status,
-				CreatedAt:    step.CreatedAt,
-				RawContent:   clean,
-				RenderedHTML: bidi.RenderMarkdown(clean),
-				Direction:    bidi.ClassifyDirection(clean),
-				IsTruncated:  len(step.TruncatedFields) > 0,
+				StepIndex:   step.StepIndex,
+				Role:        "user",
+				Type:        step.Type,
+				Status:      step.Status,
+				CreatedAt:   step.CreatedAt,
+				RawContent:  clean,
+				Direction:   bidi.ClassifyDirection(clean),
+				CodeBlocks:  ExtractCodeBlocks(clean),
+				IsTruncated: len(step.TruncatedFields) > 0,
 			})
 
 		case step.Source == "MODEL" && step.Type == "GENERIC":
@@ -141,30 +141,26 @@ func LoadConversation(agyDir, conversationID string) (*ConversationView, error) 
 				continue
 			}
 
-			var renderedHTML, thinkingHTML string
 			dir := "ltr"
+			var codeBlocks []CodeBlock
 			if content != "" {
-				renderedHTML = bidi.RenderMarkdown(content)
 				dir = bidi.ClassifyDirection(content)
-			}
-			if thinking != "" {
-				thinkingHTML = bidi.RenderMarkdown(thinking)
+				codeBlocks = ExtractCodeBlocks(content)
 			}
 
 			view.Turns = append(view.Turns, TurnMessage{
-				StepIndex:    step.StepIndex,
-				Role:         "assistant",
-				Type:         step.Type,
-				Status:       step.Status,
-				Model:        step.Model,
-				CreatedAt:    step.CreatedAt,
-				RawContent:   content,
-				RenderedHTML: renderedHTML,
-				Direction:    dir,
-				Thinking:     thinking,
-				ThinkingHTML: thinkingHTML,
-				ToolCalls:    calls,
-				IsTruncated:  len(step.TruncatedFields) > 0,
+				StepIndex:   step.StepIndex,
+				Role:        "assistant",
+				Type:        step.Type,
+				Status:      step.Status,
+				Model:       step.Model,
+				CreatedAt:   step.CreatedAt,
+				RawContent:  content,
+				Direction:   dir,
+				Thinking:    thinking,
+				CodeBlocks:  codeBlocks,
+				ToolCalls:   calls,
+				IsTruncated: len(step.TruncatedFields) > 0,
 			})
 
 		default:
@@ -184,6 +180,78 @@ func ExtractUserPrompt(raw string) string {
 	cleaned = reSettingsBlock.ReplaceAllString(cleaned, "")
 	cleaned = reSystemNoticeTags.ReplaceAllString(cleaned, "")
 	return strings.TrimSpace(cleaned)
+}
+
+// ExtractCodeBlocks extracts fenced code blocks verbatim from logical Markdown.
+func ExtractCodeBlocks(md string) []CodeBlock {
+	normalized := strings.ReplaceAll(md, "\r\n", "\n")
+	lines := strings.Split(normalized, "\n")
+
+	var blocks []CodeBlock
+	i := 0
+	for i < len(lines) {
+		trimmed := strings.TrimSpace(lines[i])
+		ch, minLen, lang, ok := parseFenceStart(trimmed)
+		if !ok {
+			i++
+			continue
+		}
+		i++
+		var codeLines []string
+		for i < len(lines) {
+			if isFenceEnd(strings.TrimSpace(lines[i]), ch, minLen) {
+				i++
+				break
+			}
+			codeLines = append(codeLines, lines[i])
+			i++
+		}
+		blocks = append(blocks, CodeBlock{
+			Lang: lang,
+			Code: strings.Join(codeLines, "\n"),
+		})
+	}
+	return blocks
+}
+
+func parseFenceStart(trimmed string) (byte, int, string, bool) {
+	if len(trimmed) < 3 {
+		return 0, 0, "", false
+	}
+	ch := trimmed[0]
+	if ch != '`' && ch != '~' {
+		return 0, 0, "", false
+	}
+	count := 0
+	for count < len(trimmed) && trimmed[count] == ch {
+		count++
+	}
+	if count < 3 {
+		return 0, 0, "", false
+	}
+	rest := strings.TrimSpace(trimmed[count:])
+	if ch == '`' && strings.ContainsRune(rest, '`') {
+		return 0, 0, "", false
+	}
+	lang := rest
+	if idx := strings.IndexAny(lang, " \t"); idx >= 0 {
+		lang = lang[:idx]
+	}
+	return ch, count, lang, true
+}
+
+func isFenceEnd(trimmed string, ch byte, minLen int) bool {
+	if len(trimmed) < minLen {
+		return false
+	}
+	count := 0
+	for count < len(trimmed) && trimmed[count] == ch {
+		count++
+	}
+	if count < minLen {
+		return false
+	}
+	return strings.TrimSpace(trimmed[count:]) == ""
 }
 
 func summarizeToolCalls(raw []rawToolCall) []ToolCallSummary {

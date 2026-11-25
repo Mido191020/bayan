@@ -2,174 +2,364 @@ package main
 
 import (
 	"context"
-	"errors"
 	"flag"
 	"fmt"
-	"net"
-	"net/http"
+	"io"
 	"os"
-	"os/exec"
 	"os/signal"
-	"runtime"
+	"path/filepath"
+	"strings"
 	"syscall"
-	"time"
 
 	"github.com/Mido191020/bayan/internal/agy"
-	"github.com/Mido191020/bayan/internal/server"
+	"github.com/Mido191020/bayan/internal/bidi"
+	"github.com/Mido191020/bayan/internal/term"
+	"github.com/Mido191020/bayan/internal/tui"
 )
 
-const version = "v0.1.0"
+const version = "v0.2.0"
 
 func main() {
-	var (
-		port        int
-		agyDir      string
-		convID      string
-		convShort   string
-		useBrowser  bool
-		noOpen      bool
-		keepAlive   bool
-		showVersion bool
-	)
+	term.InitConsole()
 
-	flag.IntVar(&port, "port", 0, "Localhost port to bind (0 selects an available port)")
-	flag.StringVar(&agyDir, "agy-dir", "", "Path to Antigravity CLI data directory (defaults to ~/.gemini/antigravity-cli)")
-	flag.StringVar(&convID, "conversation", "", "Initial conversation ID to open")
-	flag.StringVar(&convShort, "c", "", "Short alias for --conversation")
-	flag.BoolVar(&useBrowser, "browser", false, "Open in default web browser tab instead of chromeless Edge app window")
-	flag.BoolVar(&noOpen, "no-open", false, "Start localhost server without opening a window")
-	flag.BoolVar(&keepAlive, "keep-alive", false, "Keep server running after UI windows are closed")
-	flag.BoolVar(&showVersion, "version", false, "Print version and exit")
-	flag.Parse()
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "--version", "-v", "version":
+			fmt.Printf("bayan %s\n", version)
+			return
+		case "-h", "--help", "help":
+			printUsage()
+			return
+		case "watch":
+			runWatch(os.Args[2:])
+			return
+		case "last":
+			runLast(os.Args[2:])
+			return
+		case "render":
+			runRender(os.Args[2:])
+			return
+		case "demo":
+			runDemo(os.Args[2:])
+			return
+		case "init":
+			runInit(os.Args[2:])
+			return
+		}
+	}
 
-	if showVersion {
-		fmt.Printf("bayan %s\n", version)
+	// Default invocation: if stdin is piped and no watch/conversation flags force TUI,
+	// act as a clean PowerShell pipeline BiDi filter.
+	if term.IsStdinPiped() && !hasWatchOnlyFlag(os.Args[1:]) {
+		runRender(os.Args[1:])
 		return
 	}
 
-	if convID == "" && convShort != "" {
+	runWatch(os.Args[1:])
+}
+
+func hasWatchOnlyFlag(args []string) bool {
+	for _, a := range args {
+		if a == "-c" || a == "--conversation" || strings.HasPrefix(a, "-c=") || strings.HasPrefix(a, "--conversation=") {
+			return true
+		}
+	}
+	return false
+}
+
+func printUsage() {
+	fmt.Printf(`bayan %s — Pure-Terminal Arabic BiDi/Shaping Engine & Live AGY Viewer for PowerShell
+
+Usage:
+  bayan [watch flags]              Launch interactive live split-pane TUI (default)
+  <cmd> | bayan [--width N]        Pipe PowerShell output through BiDi & Arabic shaper
+  bayan last [flags]               Print latest AGY turn(s) cleanly in PowerShell
+  bayan render [file|-] [flags]    Render a Markdown/text file or stdin with BiDi
+  bayan demo [--width N]           Run the 6 mixed Arabic/SQL/Windows-path test cases
+  bayan init pwsh                  Print PowerShell $PROFILE setup snippet
+  bayan --version                  Print version and exit
+
+Watch Flags:
+  -c, --conversation <id>          Watch a specific AGY conversation ID
+  --agy-dir <path>                 Override AGY data directory
+  --raw                            Start in raw logical mode (BiDi disabled)
+
+Last Flags:
+  -n <count>                       Number of recent turns to print (default 1)
+  -c, --conversation <id>          Target conversation ID (defaults to active)
+  --copy                           Copy untouched logical Markdown to Windows Clipboard
+  --width <cols>                   Wrap width (default auto terminal width)
+  --raw                            Disable BiDi shaping (raw logical text)
+`, version)
+}
+
+func runWatch(args []string) {
+	fs := flag.NewFlagSet("watch", flag.ExitOnError)
+	var (
+		agyDir    string
+		convID    string
+		convShort string
+		raw       bool
+	)
+	fs.StringVar(&agyDir, "agy-dir", "", "Path to AGY data directory")
+	fs.StringVar(&convID, "conversation", "", "Conversation ID")
+	fs.StringVar(&convShort, "c", "", "Short alias for --conversation")
+	fs.BoolVar(&raw, "raw", false, "Start with BiDi disabled")
+	_ = fs.Parse(args)
+
+	if convID == "" {
 		convID = convShort
 	}
 	if convID != "" && !agy.IsValidConversationID(convID) {
 		fmt.Fprintf(os.Stderr, "error: invalid conversation id %q\n", convID)
 		os.Exit(1)
 	}
+	agyDir = resolveAGYDir(agyDir)
 
-	if agyDir == "" {
-		var err error
-		agyDir, err = agy.DefaultDir()
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "error resolving home directory: %v\n", err)
-			os.Exit(1)
-		}
-	}
-
-	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "error listening on 127.0.0.1:%d: %v\n", port, err)
-		os.Exit(1)
-	}
-	actualPort := ln.Addr().(*net.TCPAddr).Port
-	url := fmt.Sprintf("http://127.0.0.1:%d", actualPort)
-
-	ctx, stopSignals := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stopSignals()
-
-	autoExit := !noOpen && !keepAlive
-	srv, err := server.New(server.Config{
-		AGYDir:              agyDir,
-		InitialConversation: convID,
-		Version:             version,
-		AutoExitOnClose:     autoExit,
-		ShutdownFn:          stopSignals,
-	})
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "error initializing server: %v\n", err)
-		os.Exit(1)
-	}
-
-	httpServer := &http.Server{
-		Handler:           srv.Handler(),
-		ReadHeaderTimeout: 5 * time.Second,
-	}
-
-	sessions, activeID, _ := agy.DiscoverSessions(agyDir, 60)
-
-	fmt.Printf("bayan %s — Live RTL Companion for Antigravity CLI (AGY)\n", version)
-	fmt.Printf("URL:      %s\n", url)
-	fmt.Printf("AGY Dir:  %s (read-only)\n", agyDir)
-	fmt.Printf("Sessions: %d discovered", len(sessions))
-	if activeID != "" {
-		fmt.Printf(" (latest: %s)", activeID)
-	}
-	fmt.Println()
-	if autoExit {
-		fmt.Println("Press Ctrl+C to stop (or close the app window).")
-	} else {
-		fmt.Println("Press Ctrl+C to stop.")
-	}
-
-	serverErrCh := make(chan error, 1)
-	go func() {
-		if err := httpServer.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			serverErrCh <- err
-		}
-		close(serverErrCh)
-	}()
-
-	if !noOpen {
-		if err := launchUI(url, useBrowser); err != nil {
-			fmt.Fprintf(os.Stderr, "warning: could not launch UI window automatically (%v)\n", err)
-			fmt.Fprintf(os.Stderr, "open this URL manually: %s\n", url)
-		}
-	}
-
-	select {
-	case <-ctx.Done():
-	case err := <-serverErrCh:
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "server error: %v\n", err)
-			os.Exit(1)
-		}
-	}
-
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	_ = httpServer.Shutdown(shutdownCtx)
+
+	if err := tui.Run(ctx, agyDir, convID, raw); err != nil {
+		fmt.Fprintf(os.Stderr, "error running TUI: %v\n", err)
+		os.Exit(1)
+	}
 }
 
-func launchUI(url string, forceBrowser bool) error {
-	if runtime.GOOS == "windows" && !forceBrowser {
-		if edgePath := findEdgeExecutable(); edgePath != "" {
-			cmd := exec.Command(edgePath, "--app="+url, "--window-size=920,980")
-			if err := cmd.Start(); err == nil {
-				return nil
+func runLast(args []string) {
+	fs := flag.NewFlagSet("last", flag.ExitOnError)
+	var (
+		agyDir    string
+		convID    string
+		convShort string
+		count     int
+		width     int
+		doCopy    bool
+		raw       bool
+		noColor   bool
+	)
+	fs.StringVar(&agyDir, "agy-dir", "", "Path to AGY data directory")
+	fs.StringVar(&convID, "conversation", "", "Conversation ID")
+	fs.StringVar(&convShort, "c", "", "Short alias for --conversation")
+	fs.IntVar(&count, "n", 1, "Number of turns to display")
+	fs.IntVar(&width, "width", 0, "Wrap width")
+	fs.BoolVar(&doCopy, "copy", false, "Copy latest turn Markdown to Windows Clipboard")
+	fs.BoolVar(&raw, "raw", false, "Disable BiDi shaping")
+	fs.BoolVar(&noColor, "no-color", false, "Disable ANSI colors")
+	_ = fs.Parse(args)
+
+	if convID == "" {
+		convID = convShort
+	}
+	if count <= 0 {
+		count = 1
+	}
+	agyDir = resolveAGYDir(agyDir)
+
+	if convID == "" {
+		_, activeID, err := agy.DiscoverSessions(agyDir, 1)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "error discovering sessions: %v\n", err)
+			os.Exit(1)
+		}
+		convID = activeID
+	}
+	if convID == "" {
+		fmt.Fprintln(os.Stderr, "error: no AGY conversations found")
+		os.Exit(1)
+	}
+
+	conv, err := agy.LoadConversation(agyDir, convID)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "error loading conversation %s: %v\n", convID, err)
+		os.Exit(1)
+	}
+
+	// Collect turns that actually have prose/content.
+	var nonEmpty []agy.TurnMessage
+	for _, t := range conv.Turns {
+		if strings.TrimSpace(t.RawContent) != "" {
+			nonEmpty = append(nonEmpty, t)
+		}
+	}
+	if len(nonEmpty) == 0 {
+		fmt.Fprintln(os.Stderr, "No text turns in this conversation.")
+		return
+	}
+
+	var selected []agy.TurnMessage
+	if count == 1 {
+		// Default `bayan last` prefers the latest assistant response.
+		found := false
+		for i := len(nonEmpty) - 1; i >= 0; i-- {
+			if nonEmpty[i].Role == "assistant" {
+				selected = []agy.TurnMessage{nonEmpty[i]}
+				found = true
+				break
 			}
 		}
+		if !found {
+			selected = []agy.TurnMessage{nonEmpty[len(nonEmpty)-1]}
+		}
+	} else {
+		start := len(nonEmpty) - count
+		if start < 0 {
+			start = 0
+		}
+		selected = nonEmpty[start:]
 	}
 
-	switch runtime.GOOS {
-	case "windows":
-		return exec.Command("rundll32", "url.dll,FileProtocolHandler", url).Start()
-	case "darwin":
-		return exec.Command("open", url).Start()
-	default:
-		return exec.Command("xdg-open", url).Start()
+	opts := buildRenderOpts(width, raw, noColor)
+	for idx, t := range selected {
+		if idx > 0 {
+			fmt.Println()
+		}
+		if opts.Color {
+			fmt.Printf("\x1b[38;5;244m─── %s (#%d) ───\x1b[0m\n", strings.ToUpper(t.Role), t.StepIndex)
+		} else {
+			fmt.Printf("--- %s (#%d) ---\n", strings.ToUpper(t.Role), t.StepIndex)
+		}
+		fmt.Println(bidi.RenderTerminalMarkdown(t.RawContent, opts))
+	}
+
+	if doCopy {
+		latest := selected[len(selected)-1]
+		if err := term.CopyToClipboard(latest.RawContent); err != nil {
+			fmt.Fprintf(os.Stderr, "warning: clipboard copy failed: %v\n", err)
+		} else {
+			fmt.Fprintf(os.Stderr, "\n✓ Copied clean logical Markdown (step #%d) to Windows Clipboard.\n", latest.StepIndex)
+		}
 	}
 }
 
-func findEdgeExecutable() string {
-	if p, err := exec.LookPath("msedge"); err == nil {
-		return p
+func runRender(args []string) {
+	fs := flag.NewFlagSet("render", flag.ExitOnError)
+	var (
+		width   int
+		raw     bool
+		noColor bool
+	)
+	fs.IntVar(&width, "width", 0, "Wrap width")
+	fs.BoolVar(&raw, "raw", false, "Disable BiDi shaping")
+	fs.BoolVar(&noColor, "no-color", false, "Disable ANSI colors")
+	_ = fs.Parse(args)
+
+	var rawBytes []byte
+	var err error
+	target := "-"
+	if fs.NArg() > 0 {
+		target = fs.Arg(0)
 	}
-	candidates := []string{
-		`C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`,
-		`C:\Program Files\Microsoft\Edge\Application\msedge.exe`,
+
+	if target == "-" {
+		rawBytes, err = io.ReadAll(os.Stdin)
+	} else {
+		rawBytes, err = os.ReadFile(target)
 	}
-	for _, c := range candidates {
-		if info, err := os.Stat(c); err == nil && !info.IsDir() {
-			return c
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "error reading input: %v\n", err)
+		os.Exit(1)
+	}
+
+	text := strings.TrimPrefix(string(rawBytes), "\uFEFF") // Strip PowerShell 5.1 UTF-8 BOM
+	opts := buildRenderOpts(width, raw, noColor)
+	out := bidi.RenderTerminalMarkdown(text, opts)
+	fmt.Println(out)
+}
+
+func runDemo(args []string) {
+	fs := flag.NewFlagSet("demo", flag.ExitOnError)
+	var (
+		width   int
+		noColor bool
+	)
+	fs.IntVar(&width, "width", 0, "Wrap width")
+	fs.BoolVar(&noColor, "no-color", false, "Disable ANSI colors")
+	_ = fs.Parse(args)
+
+	opts := buildRenderOpts(width, false, noColor)
+
+	samples := []string{
+		"1. مرحبا يا ميدو، ده اختبار لعرض العربي داخل التيرمنال.",
+		"2. تم تحديث الملف Daily_Progress_Log.md بنجاح.",
+		"3. نفّذ git status وبعدها راجع النتيجة.",
+		"4. التاريخ: 2026-11-25 — مدة الدراسة: 2.0 ساعة.",
+		`5. المسار: C:\Users\Mido\Downloads\Hermes-Mind-OS`,
+		"6. استخدم FILTER (WHERE ...) مع COUNT(*) حسب المطلوب.",
+	}
+
+	md := "## بيان · bayan — Terminal Arabic + Mixed BiDi Verification\n\n" +
+		strings.Join(samples, "\n\n") +
+		"\n\n```sql\nSELECT COUNT(*) FILTER (WHERE guestcost >= 10) AS expensive_count\nFROM cd.facilities;\n```"
+
+	fmt.Println(bidi.RenderTerminalMarkdown(md, opts))
+}
+
+func runInit(args []string) {
+	shell := "pwsh"
+	if len(args) > 0 {
+		shell = strings.ToLower(strings.TrimSpace(args[0]))
+	}
+	if shell != "pwsh" && shell != "powershell" {
+		fmt.Fprintf(os.Stderr, "unsupported shell %q (supported: pwsh, powershell)\n", shell)
+		os.Exit(1)
+	}
+
+	exePath, err := os.Executable()
+	if err != nil || exePath == "" {
+		exePath = `C:\dev\bayan\bayan.exe`
+	} else {
+		exePath = filepath.Clean(exePath)
+	}
+
+	fmt.Printf(`# === bayan PowerShell Integration (add to your $PROFILE) ===
+[Console]::InputEncoding  = [System.Text.UTF8Encoding]::new($false)
+[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+$OutputEncoding           = [System.Text.UTF8Encoding]::new($false)
+
+function bayan { & %q @args }
+function Out-Bayan { $input | Out-String | & %q render - }
+Set-Alias -Name bay -Value Out-Bayan
+function agy-ar { & agy -p ($args -join " ") | & %q }
+# ============================================================
+`, exePath, exePath, exePath)
+}
+
+func resolveAGYDir(override string) string {
+	if override != "" {
+		return override
+	}
+	dir, err := agy.DefaultDir()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "error resolving home directory: %v\n", err)
+		os.Exit(1)
+	}
+	return dir
+}
+
+func buildRenderOpts(widthFlag int, raw, noColor bool) bidi.Options {
+	w := widthFlag
+	if w <= 0 {
+		cols, _ := term.TerminalSize()
+		w = cols - 2
+		if w > 110 {
+			w = 110
+		}
+		if w < 40 {
+			w = 40
 		}
 	}
-	return ""
+
+	useColor := !noColor
+	if useColor {
+		if fi, err := os.Stdout.Stat(); err == nil && (fi.Mode()&os.ModeCharDevice) == 0 {
+			useColor = false
+		}
+	}
+
+	return bidi.Options{
+		Width:       w,
+		Color:       useColor,
+		RightAlign:  true,
+		DisableBiDi: raw,
+	}
 }

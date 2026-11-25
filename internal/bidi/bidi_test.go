@@ -1,198 +1,202 @@
 package bidi
 
 import (
-	"html"
-	"regexp"
 	"strings"
 	"testing"
 )
 
-var reStripTags = regexp.MustCompile(`<[^>]+>`)
-
-func extractLogicalText(renderedHTML string) string {
-	noTags := reStripTags.ReplaceAllString(renderedHTML, "")
-	return html.UnescapeString(noTags)
-}
-
-func TestRequiredSixUserCasesAndLosslessText(t *testing.T) {
+func TestShapeArabicVisualHexProof(t *testing.T) {
 	cases := []struct {
-		name              string
-		input             string
-		wantDir           string
-		wantIsolatedToken string
+		name  string
+		input string
+		want  string
 	}{
 		{
-			name:    "1_pure_arabic",
-			input:   "مرحبا يا ميدو، ده اختبار لعرض العربي داخل التيرمنال.",
-			wantDir: "rtl",
+			name:  "tam",
+			input: "تم",
+			want:  "\uFEE2\uFE97",
 		},
 		{
-			name:              "2_mixed_arabic_filename",
-			input:             "تم تحديث الملف Daily_Progress_Log.md بنجاح.",
-			wantDir:           "rtl",
-			wantIsolatedToken: `<bdi dir="ltr" class="ltr-token">Daily_Progress_Log.md</bdi>`,
+			name:  "al_yawmi_fixes_lam_alef_backslash_bug",
+			input: "اليومي",
+			want:  "\uFEF2\uFEE3\uFEEE\uFEF4\uFEDF\uFE8D",
 		},
 		{
-			name:    "3_arabic_with_git_command",
-			input:   "نفّذ git status وبعدها راجع النتيجة.",
-			wantDir: "rtl",
+			name:  "kalam_letter_before_lam_alef_joins_initial",
+			input: "كلام",
+			want:  "\uFEE1\uFEFC\uFEDB",
 		},
 		{
-			name:              "4_numbers_dates_durations",
-			input:             "التاريخ: 2026-11-25 — مدة الدراسة: 2.0 ساعة.",
-			wantDir:           "rtl",
-			wantIsolatedToken: `<bdi dir="ltr" class="ltr-token">2026-11-25</bdi>`,
+			name:  "mulahaza_merged_lam_alef_medial_and_teh_marbuta",
+			input: "ملاحظة",
+			want:  "\uFE94\uFEC8\uFEA3\uFEFC\uFEE3",
 		},
 		{
-			name:              "5_windows_path",
-			input:             `المسار: C:\Users\Mido\Downloads\Hermes-Mind-OS`,
-			wantDir:           "rtl",
-			wantIsolatedToken: `<bdi dir="ltr" class="ltr-token">C:\Users\Mido\Downloads\Hermes-Mind-OS</bdi>`,
-		},
-		{
-			name:              "6_sql_filter_count",
-			input:             "استخدم FILTER (WHERE ...) مع COUNT(*) حسب المطلوب.",
-			wantDir:           "rtl",
-			wantIsolatedToken: `<bdi dir="ltr" class="ltr-token">FILTER (WHERE ...)</bdi>`,
+			name:  "alef_maksura_no_uyghur_forms",
+			input: "على",
+			want:  "\uFEF0\uFEE0\uFECB",
 		},
 	}
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if gotDir := ClassifyDirection(tc.input); gotDir != tc.wantDir {
-				t.Fatalf("ClassifyDirection(%q) = %q, want %q", tc.input, gotDir, tc.wantDir)
+			got := ShapeArabicVisual(tc.input)
+			if got != tc.want {
+				t.Fatalf("ShapeArabicVisual(%q):\n got: % X (%q)\nwant: % X (%q)", tc.input, []rune(got), got, []rune(tc.want), tc.want)
 			}
+		})
+	}
 
-			rendered := RenderMarkdown(tc.input)
-			if !strings.Contains(rendered, `<p dir="`+tc.wantDir+`"`) {
-				t.Fatalf("expected dir=%q paragraph, got: %s", tc.wantDir, rendered)
-			}
+	t.Run("shadda_preserved_zero_width", func(t *testing.T) {
+		got := ShapeArabicVisual("نفّذ")
+		if VisibleWidth(got) != 3 {
+			t.Fatalf("expected VisibleWidth=3 for نفّذ, got %d (%q)", VisibleWidth(got), got)
+		}
+		if !strings.ContainsRune(got, 0x0651) {
+			t.Fatalf("expected shadda 0x0651 to be preserved in %q", got)
+		}
+	})
+}
 
-			if tc.wantIsolatedToken != "" && !strings.Contains(rendered, tc.wantIsolatedToken) {
-				t.Fatalf("expected isolated token %q in rendered HTML:\n%s", tc.wantIsolatedToken, rendered)
-			}
+func TestRequiredSixUserCasesTerminal(t *testing.T) {
+	opts := Options{
+		Width:      90,
+		Color:      false,
+		RightAlign: true,
+	}
 
-			if tc.name == "4_numbers_dates_durations" && !strings.Contains(rendered, `<bdi dir="ltr" class="ltr-token">2.0</bdi>`) {
-				t.Fatalf("expected isolated decimal 2.0 in rendered HTML:\n%s", rendered)
-			}
-			if tc.name == "6_sql_filter_count" && !strings.Contains(rendered, `<bdi dir="ltr" class="ltr-token">COUNT(*)</bdi>`) {
-				t.Fatalf("expected isolated COUNT(*) in rendered HTML:\n%s", rendered)
-			}
+	cases := []struct {
+		name           string
+		input          string
+		mustContainLTR []string
+		mustContainRTL []string
+	}{
+		{
+			name:           "1_pure_arabic",
+			input:          "مرحبا يا ميدو، ده اختبار لعرض العربي داخل التيرمنال.",
+			mustContainRTL: []string{"مرحبا", "ميدو", "التيرمنال"},
+		},
+		{
+			name:           "2_mixed_arabic_filename",
+			input:          "تم تحديث الملف Daily_Progress_Log.md بنجاح.",
+			mustContainLTR: []string{"Daily_Progress_Log.md"},
+			mustContainRTL: []string{"تم", "تحديث", "الملف", "بنجاح"},
+		},
+		{
+			name:           "3_arabic_with_git_command",
+			input:          "نفّذ git status وبعدها راجع النتيجة.",
+			mustContainLTR: []string{"git status"},
+			mustContainRTL: []string{"نفّذ", "وبعدها", "راجع", "النتيجة"},
+		},
+		{
+			name:           "4_numbers_dates_durations",
+			input:          "التاريخ: 2026-11-25 — مدة الدراسة: 2.0 ساعة.",
+			mustContainLTR: []string{"2026-11-25", "2.0"},
+			mustContainRTL: []string{"التاريخ", "مدة", "الدراسة", "ساعة"},
+		},
+		{
+			name:           "5_windows_path",
+			input:          `المسار: C:\Users\Mido\Downloads\Hermes-Mind-OS`,
+			mustContainLTR: []string{`C:\Users\Mido\Downloads\Hermes-Mind-OS`},
+			mustContainRTL: []string{"المسار"},
+		},
+		{
+			name:           "6_sql_filter_count",
+			input:          "استخدم FILTER (WHERE ...) مع COUNT(*) حسب المطلوب.",
+			mustContainLTR: []string{"FILTER (WHERE ...)", "COUNT(*)"},
+			mustContainRTL: []string{"استخدم", "مع", "حسب", "المطلوب"},
+		},
+	}
 
-			// Lossless Unicode invariant: extracted text must match logical input byte-for-byte.
-			gotText := extractLogicalText(rendered)
-			if gotText != tc.input {
-				t.Fatalf("lossless text mismatch:\n got: %q\nwant: %q", gotText, tc.input)
-			}
-
-			// Ensure zero Arabic Presentation Forms (0xFE70-0xFEFF) or invisible BiDi marks.
-			for _, r := range rendered {
-				if r >= 0xFE70 && r <= 0xFEFF {
-					t.Fatalf("found forbidden Arabic Presentation Form rune %U in output", r)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			out := RenderTerminalMarkdown(tc.input, opts)
+			for _, tok := range tc.mustContainLTR {
+				if !strings.Contains(out, tok) {
+					t.Fatalf("expected verbatim LTR substring %q in:\n%s", tok, out)
 				}
-				if r == 0x200E || r == 0x200F || (r >= 0x2066 && r <= 0x2069) {
-					t.Fatalf("found forbidden invisible BiDi control rune %U in output", r)
+			}
+			for _, word := range tc.mustContainRTL {
+				shaped := ShapeArabicVisual(word)
+				if !strings.Contains(out, shaped) {
+					t.Fatalf("expected shaped RTL word %q (%q) in:\n%s", word, shaped, out)
 				}
+			}
+			if VisibleWidth(out) != opts.Width {
+				t.Fatalf("expected right-aligned line width %d, got %d", opts.Width, VisibleWidth(out))
 			}
 		})
 	}
 }
 
-func TestScreenshotEdgeCasesAndFirstStrongTrap(t *testing.T) {
-	t.Run("first_strong_trap_inline_code", func(t *testing.T) {
-		input := "`Daily_Progress_Log.md` تم تحديث الملف بنجاح"
-		if got := ClassifyDirection(input); got != "rtl" {
-			t.Fatalf("expected rtl for line starting with inline code, got %q", got)
-		}
-		rendered := RenderMarkdown(input)
-		if !strings.Contains(rendered, `<p dir="rtl"`) || !strings.Contains(rendered, `<code dir="ltr" class="inline-code">Daily_Progress_Log.md</code>`) {
-			t.Fatalf("unexpected rendering: %s", rendered)
+func TestWrappingBracketsFencedCodeAndDoubleReversalGuard(t *testing.T) {
+	opts := Options{
+		Width:      56,
+		Color:      false,
+		RightAlign: true,
+	}
+
+	t.Run("parentheses_not_flipped_inside_rtl", func(t *testing.T) {
+		out := RenderTerminalMarkdown("تركيز في قواعد البيانات (PostgreSQL) اليوم.", opts)
+		if !strings.Contains(out, "(PostgreSQL)") {
+			t.Fatalf("expected intact (PostgreSQL) in:\n%s", out)
 		}
 	})
 
-	t.Run("screenshot_intro_parentheses", func(t *testing.T) {
-		input := "تم تسجيل يومياتك ومتابعة تقدمك اليومي بالكامل في المكانين المعتمدين في نظامك (Hermes-Mind-OS و Obsidian LIFE):"
-		rendered := RenderMarkdown(input)
-		if !strings.Contains(rendered, `<p dir="rtl"`) {
-			t.Fatalf("expected rtl paragraph, got: %s", rendered)
+	t.Run("multiline_rtl_wraps_top_to_bottom", func(t *testing.T) {
+		long := "أولا هذه البداية الواضحة للجملة العربية الطويلة جدا وثانيا هذه النهاية الأخيرة بعد الالتفاف"
+		out := RenderTerminalMarkdown(long, opts)
+		lines := strings.Split(out, "\n")
+		if len(lines) < 2 {
+			t.Fatalf("expected multi-line wrap at width %d, got %d lines:\n%s", opts.Width, len(lines), out)
 		}
-		if extractLogicalText(rendered) != input {
-			t.Fatalf("lossless invariant failed: %s", extractLogicalText(rendered))
+		if !strings.Contains(lines[0], ShapeArabicVisual("أولا")) {
+			t.Fatalf("expected start word أولا on first line (top), got:\n%s", out)
 		}
-	})
-
-	t.Run("mixed_numbered_list_item", func(t *testing.T) {
-		input := "1. **Count the number of facilities** (`count.html`) — تجميع على مستوى الجدول بالكامل بدون `GROUP BY`."
-		if got := ClassifyDirection(input); got != "rtl" {
-			t.Fatalf("expected rtl for mixed numbered item, got %q", got)
+		if !strings.Contains(lines[len(lines)-1], ShapeArabicVisual("الالتفاف")) {
+			t.Fatalf("expected final word الالتفاف on last line (bottom), got:\n%s", out)
 		}
-		rendered := RenderMarkdown(input)
-		if !strings.Contains(rendered, `<ol dir="rtl"`) || !strings.Contains(rendered, `<li dir="rtl"`) {
-			t.Fatalf("expected rtl list & item, got: %s", rendered)
+		for idx, ln := range lines {
+			if w := VisibleWidth(ln); w > opts.Width {
+				t.Fatalf("line %d exceeds max width %d (got %d): %q", idx, opts.Width, w, ln)
+			}
 		}
 	})
 
-	t.Run("fenced_sql_block_stays_ltr_and_verbatim", func(t *testing.T) {
-		sql := "SELECT count(*)\nFROM cd.facilities\nWHERE facid = 1;"
-		input := "```sql\n" + sql + "\n```"
-		rendered := RenderMarkdown(input)
-		if !strings.Contains(rendered, `<div class="code-card" dir="ltr">`) || !strings.Contains(rendered, `<pre dir="ltr"><code>`+sql+`</code></pre>`) {
-			t.Fatalf("unexpected fenced code rendering: %s", rendered)
-		}
-		if strings.Contains(rendered, "<bdi") {
-			t.Fatalf("code block must never have <bdi> tags inside: %s", rendered)
+	t.Run("fenced_sql_stays_ltr_and_verbatim", func(t *testing.T) {
+		md := "شرح:\n```sql\nSELECT COUNT(*) FROM cd.facilities;\n```"
+		out := RenderTerminalMarkdown(md, opts)
+		if !strings.Contains(out, "│ SELECT COUNT(*) FROM cd.facilities;") {
+			t.Fatalf("fenced SQL block corrupted:\n%s", out)
 		}
 	})
 
-	t.Run("file_link_chip_normalization", func(t *testing.T) {
-		input := "- **المسار:** [Daily_Progress_Log.md](file:///C:/Users/HUAWEI/Downloads/Hermes-Mind-OS/Daily_Progress_Log.md)"
-		rendered := RenderMarkdown(input)
-		wantAttr := `data-local-path="C:\Users\HUAWEI\Downloads\Hermes-Mind-OS\Daily_Progress_Log.md"`
-		if !strings.Contains(rendered, `class="file-link-chip"`) || !strings.Contains(rendered, wantAttr) {
-			t.Fatalf("expected normalized local path attribute %q in:\n%s", wantAttr, rendered)
-		}
-		if !strings.Contains(rendered, `<li dir="rtl"`) {
-			t.Fatalf("expected rtl list item despite long file:/// href, got:\n%s", rendered)
+	t.Run("double_reversal_guard_bayan_pipe_bayan", func(t *testing.T) {
+		input := "تم تحديث الملف Daily_Progress_Log.md بنجاح."
+		pass1 := RenderTerminalMarkdown(input, opts)
+		pass2 := RenderTerminalMarkdown(pass1, opts)
+		if pass2 != pass1 {
+			t.Fatalf("double-render altered already-shaped terminal output:\npass1:\n%s\npass2:\n%s", pass1, pass2)
 		}
 	})
 
-	t.Run("windows_path_trailing_period_not_trapped", func(t *testing.T) {
-		input := `المسار: C:\Users\Mido\Downloads\Hermes-Mind-OS.`
-		rendered := RenderMarkdown(input)
-		want := `<bdi dir="ltr" class="ltr-token">C:\Users\Mido\Downloads\Hermes-Mind-OS</bdi>.`
-		if !strings.Contains(rendered, want) {
-			t.Fatalf("expected trailing period outside <bdi>, got:\n%s", rendered)
+	t.Run("disable_bidi_raw_mode", func(t *testing.T) {
+		rawOpts := Options{Width: 90, DisableBiDi: true}
+		input := "تم تحديث الملف Daily_Progress_Log.md بنجاح."
+		out := RenderTerminalMarkdown(input, rawOpts)
+		if out != input {
+			t.Fatalf("DisableBiDi=true modified raw logical string:\n got: %q\nwant: %q", out, input)
 		}
-		if extractLogicalText(rendered) != input {
-			t.Fatalf("lossless text failed: %q", extractLogicalText(rendered))
-		}
-	})
-}
-
-func TestIdempotenceAndXSSEscaping(t *testing.T) {
-	t.Run("idempotence_no_double_reversal", func(t *testing.T) {
-		input := "التاريخ: 2026-11-25 — نفّذ git status على C:\\dev\\bayan"
-		first := RenderMarkdown(input)
-		second := RenderMarkdown(input)
-		if first != second {
-			t.Fatalf("RenderMarkdown is not idempotent:\nfirst:  %s\nsecond: %s", first, second)
-		}
-		if extractLogicalText(first) != input {
-			t.Fatalf("logical text changed across render")
+		if HasPresentationForms(out) {
+			t.Fatalf("DisableBiDi=true must not introduce presentation forms")
 		}
 	})
 
-	t.Run("xss_escape_and_unsafe_links", func(t *testing.T) {
-		input := `مرحبا <img src=x onerror=alert(1)> و [اضغط](javascript:alert(1))`
-		rendered := RenderMarkdown(input)
-		if strings.Contains(rendered, "<img") || strings.Contains(rendered, `href="javascript:`) {
-			t.Fatalf("XSS payload was not neutralized:\n%s", rendered)
-		}
-		if !strings.Contains(rendered, "&lt;img src=x onerror=") {
-			t.Fatalf("expected escaped img tag in:\n%s", rendered)
-		}
-		if extractLogicalText(rendered) != input {
-			t.Fatalf("expected logical text preserved safely, got: %q", extractLogicalText(rendered))
+	t.Run("first_strong_trap_inline_code_bullet", func(t *testing.T) {
+		input := "- `Daily_Progress_Log.md` تم تحديث الملف بنجاح"
+		out := RenderTerminalMarkdown(input, opts)
+		if !strings.HasSuffix(out, "•") {
+			t.Fatalf("expected RTL bullet marker '•' at far right margin, got:\n%q", out)
 		}
 	})
 }

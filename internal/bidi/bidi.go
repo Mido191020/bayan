@@ -37,9 +37,9 @@ var (
 // ClassifyDirection determines whether a prose block ("rtl" or "ltr") should be
 // laid out Right-to-Left or Left-to-Right.
 //
-// Unlike naive Unicode First-Strong detection (dir="auto"), it strips leading
-// technical tokens (inline code spans, URLs, file paths, markdown link targets)
-// before analyzing strong directional letters so mixed bullets such as
+// Unlike naive Unicode First-Strong detection, it strips leading technical tokens
+// (inline code spans, URLs, file paths, markdown link targets) before analyzing
+// strong directional letters so mixed bullets such as
 // "`Daily_Progress_Log.md` تم تحديث الملف" still classify as "rtl".
 func ClassifyDirection(raw string) string {
 	stripped := reMarkdownLink.ReplaceAllString(raw, "$1")
@@ -83,7 +83,7 @@ type tokenPattern struct {
 }
 
 var techTokenPatterns = []tokenPattern{
-	// 1. URLs (allowing &amp; inside HTML-escaped URLs)
+	// 1. URLs
 	{
 		re:        regexp.MustCompile(`(?:https?|file)://[^\s<>"]+`),
 		trimPunct: true,
@@ -124,87 +124,45 @@ var techTokenPatterns = []tokenPattern{
 	},
 }
 
-// IsolateTechnicalTokens wraps non-Arabic technical spans inside an already
-// HTML-escaped plain-text segment with <bdi dir="ltr" class="ltr-token">...</bdi>.
-//
-// It never mutates the underlying logical characters and never inserts invisible
-// Unicode control bytes or presentation forms, preserving byte-exact copy-paste.
-func IsolateTechnicalTokens(escapedText string) string {
-	if escapedText == "" {
-		return ""
+func findEarliestTechToken(s string, pos int) (absStart, absEnd int, found bool) {
+	sub := s[pos:]
+	bestStart := -1
+	bestEnd := -1
+
+	for _, pat := range techTokenPatterns {
+		var start, end int
+		if pat.skipPrefix {
+			loc := pat.re.FindStringSubmatchIndex(sub)
+			if loc == nil || len(loc) < 4 {
+				continue
+			}
+			start, end = loc[2], loc[3]
+		} else {
+			loc := pat.re.FindStringIndex(sub)
+			if loc == nil {
+				continue
+			}
+			start, end = loc[0], loc[1]
+		}
+
+		aStart := pos + start
+		aEnd := pos + end
+		if pat.trimPunct {
+			aEnd = trimTrailingSentencePunct(s, aStart, aEnd)
+		}
+		if aEnd <= aStart || ContainsArabic(s[aStart:aEnd]) {
+			continue
+		}
+		if bestStart == -1 || aStart < bestStart {
+			bestStart = aStart
+			bestEnd = aEnd
+		}
 	}
 
-	var b strings.Builder
-	b.Grow(len(escapedText) + 32)
-
-	pos := 0
-	n := len(escapedText)
-
-	for pos < n {
-		bestStart := -1
-		bestEnd := -1
-		bestTrim := false
-
-		sub := escapedText[pos:]
-		for _, pat := range techTokenPatterns {
-			var start, end int
-			if pat.skipPrefix {
-				loc := pat.re.FindStringSubmatchIndex(sub)
-				if loc == nil || len(loc) < 4 {
-					continue
-				}
-				start, end = loc[2], loc[3]
-			} else {
-				loc := pat.re.FindStringIndex(sub)
-				if loc == nil {
-					continue
-				}
-				start, end = loc[0], loc[1]
-			}
-
-			absStart := pos + start
-			absEnd := pos + end
-
-			if pat.trimPunct {
-				absEnd = trimTrailingSentencePunct(escapedText, absStart, absEnd)
-			}
-			if absEnd <= absStart {
-				continue
-			}
-
-			// Avoid splitting inside an HTML entity (e.g. &amp;, &#39;, &lt;).
-			if insideHTMLEntity(escapedText, absStart, absEnd) {
-				continue
-			}
-
-			token := escapedText[absStart:absEnd]
-			if ContainsArabic(token) {
-				continue
-			}
-
-			if bestStart == -1 || absStart < bestStart {
-				bestStart = absStart
-				bestEnd = absEnd
-				bestTrim = pat.trimPunct
-				_ = bestTrim
-			}
-		}
-
-		if bestStart == -1 {
-			b.WriteString(escapedText[pos:])
-			break
-		}
-
-		if bestStart > pos {
-			b.WriteString(escapedText[pos:bestStart])
-		}
-		b.WriteString(`<bdi dir="ltr" class="ltr-token">`)
-		b.WriteString(escapedText[bestStart:bestEnd])
-		b.WriteString(`</bdi>`)
-		pos = bestEnd
+	if bestStart == -1 {
+		return 0, 0, false
 	}
-
-	return b.String()
+	return bestStart, bestEnd, true
 }
 
 func trimTrailingSentencePunct(s string, start, end int) int {
@@ -214,7 +172,6 @@ func trimTrailingSentencePunct(s string, start, end int) int {
 		case '.', ',', ';', ':', '!', '?':
 			end--
 		case ')':
-			// Only trim unmatched closing parenthesis.
 			seg := s[start:end]
 			if strings.Count(seg, ")") > strings.Count(seg, "(") {
 				end--
@@ -226,26 +183,4 @@ func trimTrailingSentencePunct(s string, start, end int) int {
 		}
 	}
 	return end
-}
-
-func insideHTMLEntity(s string, start, end int) bool {
-	// If start lands after '&' without a ';' before start, we split an entity.
-	for i := start - 1; i >= 0 && i >= start-8; i-- {
-		if s[i] == ';' {
-			break
-		}
-		if s[i] == '&' {
-			return true
-		}
-	}
-	// Look backwards from end: if there's an unclosed '&' inside token tail without ';'
-	for i := end - 1; i >= start && i >= end-8; i-- {
-		if s[i] == ';' {
-			return false
-		}
-		if s[i] == '&' {
-			return true
-		}
-	}
-	return false
 }

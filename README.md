@@ -1,71 +1,82 @@
-# بيان · `bayan` — Live Arabic RTL Companion & Prompt Scratchpad for Antigravity CLI (AGY)
+# بيان · `bayan` — Pure-Terminal Arabic Shaping, BiDi Engine & Live AGY Viewer for Windows PowerShell
 
-**`bayan`** (بيان — *clarity & expression*) is an open-source, zero-dependency, single-binary companion built in pure Go (`CGO_ENABLED=0`) for Arab developers using **Antigravity CLI (`agy`)** inside Windows Terminal and PowerShell.
+**`bayan`** (بيان — *clarity & expression*) is an MIT-licensed, zero-dependency, pure-Go (`CGO_ENABLED=0`) terminal toolkit that fixes Arabic Right-to-Left (RTL) rendering directly inside **Windows Terminal** and **PowerShell**—with **zero browser windows**, zero external C libraries (`FriBidi`/`ICU`/`HarfBuzz` not required), and zero binary patching of `agy.exe` or `WindowsTerminal.exe`.
 
-أداة مفتوحة المصدر خفيفة (ملف `.exe` واحد بدون تبعيات) تمنح المطورين العرب قراءة واضحة وسليمة للغة العربية المختلطة بالأكواد والمسارات، مع نسخ نظيف (Lossless Copy-Paste) ومحرر كتابة عربي سلس بجانب **Antigravity CLI (`agy`)** على ويندوز.
+أداة طرفية خالصة (Pure Terminal — ملف `.exe` واحد بدون متصفح وبدون تبعيات خارجية) لمعالجة عرض اللغة العربية والمحتوى التقني المختلط داخل **Windows Terminal** و **PowerShell**، مع واجهة حية لمتابعة محادثات **Antigravity CLI (`agy`)** ونسخ نظيف يحفظ النص الأصلي والأكواد بدون عكس.
 
 ---
 
-## Why `bayan`? (The Root Engineering Problem)
+## Why Arabic Breaks in Windows Terminal (and How `bayan` Fixes It)
 
-When `agy.exe` outputs Arabic inside Windows Terminal:
-1. Windows Terminal's `AtlasEngine` draws cells left-to-right without script-level UAX #9 BiDi layout, reversing Arabic words (`تم` → `مت`, `تسجيل` → `ليجست`) and breaking `ال` ligatures into diagonal strokes (`\`).
-2. `agy.exe` is a statically compiled Go TUI (`bubbletea` + `glamour`) with **no terminal rendering hooks**, so Node.js/Claude-only mods cannot be installed into it.
-3. Terminal string-reversal tricks (using Unicode Presentation Forms `0xFE70–0xFEFF`) **poison your clipboard** — copying text pastes reversed gibberish into editors and Git commits.
-
-**How `bayan` solves this cleanly:**
-- **100% Read-Only Mirror:** Watches `~/.gemini/antigravity-cli` (`history.jsonl`, `brain/*/transcript_full.jsonl`) in real time via Server-Sent Events (`<250ms` updates). Never modifies `agy.exe` or AGY configuration files.
-- **Mixed Arabic + Technical BiDi Engine (`internal/bidi`):** Fixes the "First-Strong Trap" (e.g. lines starting with `` `Daily_Progress_Log.md` `` or `1. Count facilities — ...`) and wraps un-backticked Windows paths (`C:\Users\...`), Unix paths (`~/...`), URLs, ISO dates (`2026-11-25`), decimals (`2.0`), CLI flags, and SQL expressions (`FILTER (WHERE ...)`, `COUNT(*)`) in semantic `<bdi dir="ltr">` tags.
-- **Zero Clipboard Poisoning:** Never inserts invisible Unicode control marks (`U+200F`, `U+2066`) or Presentation Forms. Every copy action (`Copy MD`, `Copy Text`, code cards, file chips) copies **100% byte-for-byte logical Unicode**.
-- **Smart RTL Prompt Scratchpad:** Write mixed Arabic + English + code prompts comfortably with native cursor movement, preview BiDi layout live, wrap inline code with one click, and press **`Ctrl+Enter`** to copy a clean prompt ready to paste into `agy`.
-- **Easy Toggle / Disable:** Switch live between `Auto BiDi`, `RTL`, `LTR`, and `Raw` (BiDi disabled) directly in the top bar.
+1. **The Problem:** Windows Terminal's `AtlasEngine` draws character cells strictly left-to-right, reversing Arabic words (`تم` → `مت`) and folding `الـ` ligatures into broken backslashes (`\`). Meanwhile, `agy.exe` is a statically compiled Go binary (`bubbletea` + `glamour`) with no rendering hooks, and terminal reversal hacks poison the clipboard when you copy text.
+2. **How `bayan` Solves It Inside the Terminal:**
+   - **Pure-Go Contextual Arabic Shaper (`internal/bidi/shaper.go`):** Maps every Arabic/Persian letter to its contextual Isolated/Initial/Medial/Final presentation glyph, collapses `ل + ا/أ/إ/آ` into proper 1-cell Lam-Alef ligatures (fixing the `\` bug), and keeps zero-width Harakat/Shadda (`نفّذ`) attached cleanly.
+   - **Logical Wrapping + Technical Token Isolation (`internal/bidi/line.go`):** Protects Windows paths (`C:\Users\...`), Unix paths (`~/...`), URLs, ISO dates (`2026-11-25`), decimals (`2.0`), CLI flags (`--output-format`), and SQL expressions (`FILTER (WHERE ...)`, `COUNT(*)`) as atomic LTR runs, wraps RTL paragraphs in logical order *before* visual reordering, mirrors paired brackets `() [] {}`, and aligns RTL prose flush-right.
+   - **Lossless Logical Clipboard:** Reads `~/.gemini/antigravity-cli` strictly read-only. Pressing `c` (copy turn Markdown) or `1`–`9` (copy fenced code block) writes the **untouched logical Unicode** directly to the Windows Clipboard (`CF_UNICODETEXT`)—zero reversed glyphs!
+   - **Double-Reversal Guard:** Automatically detects already-shaped output so piping `bayan | bayan` never reverses text twice.
 
 ---
 
 ## Windows & PowerShell Setup
 
-### Prerequisites
-- Windows 10/11 with Microsoft Edge (built-in) or any modern browser
-- Go 1.24+ (to build from source; binary releases need no runtime)
-
-### 1. Build the Single `.exe`
+### 1. Build Single-Binary `.exe`
 ```powershell
-git clone https://github.com/Mido191020/bayan.git C:\dev\bayan
 Set-Location C:\dev\bayan
 $env:CGO_ENABLED = "0"
 go build -ldflags="-s -w" -o bayan.exe .\cmd\bayan
 ```
 
-### 2. Add to Your PowerShell `$PROFILE` (Optional Convenience)
-Copy `bayan.exe` to a folder in your `PATH` (for example `~\bin\bayan.exe`) or add a shortcut to your PowerShell `$PROFILE`:
+### 2. Install into Your PowerShell `$PROFILE`
+Run `bayan init pwsh` and paste its output into `$PROFILE` (`notepad $PROFILE`):
 
 ```powershell
-function bayan { & "C:\dev\bayan\bayan.exe" @args }
+.\bayan.exe init pwsh
 ```
 
-### 3. Recommended Side-by-Side Workflow
-1. Open **Windows Terminal** and snap it to the left half (`Win + Left`) running `agy`.
-2. In another terminal tab (or `Start-Process bayan`), run `bayan` — it opens a clean dark app window (`msedge --app=...`); snap it to the right half (`Win + Right`).
-3. Every turn you run in `agy` automatically renders in `bayan` with crisp Arabic typography and isolated LTR code/paths.
+This configures UTF-8 console/pipeline encoding (`[Console]::OutputEncoding` & `$OutputEncoding`) for both PowerShell 5.1 and PowerShell 7+, plus convenient commands:
+- `bayan` — Launch interactive live split-pane TUI
+- `bay` / `Out-Bayan` — Pipe any PowerShell output through `bayan`
+- `agy-ar "سؤالك"` — Run `agy -p` and render Arabic response cleanly in PowerShell
 
 ---
 
-## CLI Options
+## Usage & Workflows (100% Inside PowerShell / Windows Terminal)
 
-```text
-bayan [flags]
-  --port <int>              Localhost port to bind (default 0 = random free port)
-  --agy-dir <path>          Override AGY data dir (default ~/.gemini/antigravity-cli)
-  -c, --conversation <id>   Open a specific conversation ID on startup
-  --browser                 Open in default browser tab instead of Edge app window
-  --no-open                 Start server only and print URL
-  --keep-alive              Keep server running after UI windows close
-  --version                 Print version and exit
+### 1. Live Split-Pane TUI (`bayan` / `bayan watch`)
+Press **`Alt + Shift + D`** in Windows Terminal to split your pane: run `agy` on the left and `bayan` on the right.
+
+| Key | Action |
+|---|---|
+| `↑` / `↓` or `k` / `j` | Scroll vertically |
+| `PgUp` / `PgDn`, `Home` / `End` | Page / jump to top or bottom |
+| `[` / `]` | Select previous / next turn |
+| `c` | Copy selected turn's **untouched logical Markdown** to Windows Clipboard |
+| `1`–`9` | Copy fenced code block `#1`..`#9` verbatim to Windows Clipboard |
+| `r` | Toggle **BiDi Shaped** vs **RAW Logical** (easy disable) |
+| `s` | Open Session Switcher across your AGY conversations |
+| `f` | Toggle Live Auto-Follow |
+| `q` / `Esc` / `Ctrl+C` | Exit cleanly back to PowerShell |
+
+### 2. Print Latest AGY Response Directly in PowerShell
+```powershell
+bayan last                  # Render latest assistant response in PowerShell scrollback
+bayan last -n 3             # Render last 3 turns
+bayan last --copy           # Render + copy clean logical Markdown to clipboard
+bayan last --raw            # Print raw logical Markdown (BiDi disabled)
+```
+
+### 3. PowerShell Pipeline & File Rendering
+```powershell
+agy -p "اشرح لي الفرق بين WHERE و FILTER في PostgreSQL" | bayan
+"المسار: C:\Users\Mido\Downloads\Hermes-Mind-OS" | bayan
+Get-Content .\notes.md -Raw | Out-Bayan
+bayan render .\notes.md
+bayan demo                  # Verify all 6 mixed Arabic/SQL/Windows-path cases
 ```
 
 ---
 
-## Running Tests
+## Verification & Tests
 
 ```powershell
 Set-Location C:\dev\bayan
@@ -75,27 +86,25 @@ go test -v ./...
 ```
 
 Tests verify:
-- All 6 mixed Arabic/technical test cases (pure Arabic, mixed filenames, `git status`, ISO dates + decimal hours, Windows paths, SQL `FILTER (WHERE ...)` + `COUNT(*)`).
-- Screenshot edge cases (First-Strong trap, parentheses, numbered mixed lists, fenced SQL blocks, `file:///` chip normalization).
-- Lossless text preservation (0 presentation forms, 0 invisible BiDi bytes, byte-identical extracted Unicode).
-- Transcript `<USER_REQUEST>` extraction, >100 KB `transcript_full.jsonl` lines, partial EOF tolerance, and path-traversal protection.
+- Exact Unicode Presentation Form shaping (`تم`, `اليومي`, `كلام`, `ملاحظة`, `على`, `نفّذ` with zero-width Shadda).
+- All 6 mixed Arabic + technical test cases (`Daily_Progress_Log.md`, `git status`, `2026-11-25`, `2.0`, `C:\Users\Mido\Downloads\Hermes-Mind-OS`, `FILTER (WHERE ...)`, `COUNT(*)`).
+- Bracket mirroring (`(PostgreSQL)`), top-to-bottom multi-line RTL wrapping, fenced LTR SQL code boxes, double-pipe idempotence (`bayan | bayan`), and `--raw` / `DisableBiDi` toggle.
+- AGY transcript `<USER_REQUEST>` extraction, large (>100 KB) `transcript_full.jsonl` lines, partial EOF tolerance, and `ExtractCodeBlocks`.
 
 ---
 
-## Documented Scope & Limitations (v0.1.0)
+## Documented Scope & Limitations (v0.2.0)
 
-- **AGY Turn Mirror, Not a ConPTY Hook:** `bayan` renders turns as AGY flushes steps to `transcript_full.jsonl`. Live token-by-token mid-sentence terminal streaming still runs inside Windows Terminal's grid.
-- **Prompt Transfer via Clipboard:** Because an open interactive `agy` session holds its terminal stdin/presence lock, the Scratchpad copies clean logical prompts (`Ctrl+Enter`) for quick pasting (`Ctrl+V`) into `agy`.
-- **AGY First:** v0.1 targets Antigravity CLI (`~/.gemini/antigravity-cli`). Clean adapter boundaries allow adding Claude Code / Gemini CLI adapters in v0.2.
+- **AGY Step Mirror & PowerShell Filter, Not a ConPTY Hook:** Interactive `bayan` mirrors AGY turns as `agy.exe` flushes steps to `transcript_full.jsonl`; it does not hijack `agy.exe`'s own raw ConPTY screen buffer.
+- **Mouse-Drag Copy in Terminal:** Because Windows Terminal's native screen buffer stores the glyphs printed to it, mouse-dragging across shaped Arabic text selects visual Presentation Forms. Always use **`c`**, **`1`–`9`**, or **`bayan last --copy`** for 100% lossless logical Unicode copy-paste.
+- **Font Requirement:** For crisp connecting Arabic glyphs and box characters inside Windows Terminal, use a monospace font with Arabic Presentation Forms coverage such as `Cascadia Mono`, `DejaVu Sans Mono`, or `Vazir Code`.
 
 ---
 
 ## Uninstall / Rollback
 
-`bayan` is **100% non-invasive** — it writes nothing to `agy.exe`, `~/.gemini/antigravity-cli`, or Windows Terminal.
-To uninstall completely:
-1. Close the `bayan` window (or press `Ctrl+C` in its terminal).
-2. Delete `C:\dev\bayan\bayan.exe` (or the repository directory) and remove the optional function from `$PROFILE` if you added one.
+`bayan` writes **zero** files inside `agy.exe`, `~/.gemini/antigravity-cli`, or Windows Terminal.
+To remove completely: delete `C:\dev\bayan\bayan.exe` (or `C:\dev\bayan`) and remove the optional snippet from `$PROFILE`.
 
 ---
 
@@ -103,8 +112,8 @@ To uninstall completely:
 
 Distributed under the **MIT License**. See [LICENSE](./LICENSE).
 
-Written 100% from scratch in Go (with zero copied code). Architectural research and edge-case design were informed by studying community RTL projects:
+Written 100% from scratch in pure Go (zero copied source code). Architectural research and edge-case design were informed by studying:
 - [`ofekbetzalel/claude-code-cli-rtl`](https://github.com/ofekbetzalel/claude-code-cli-rtl)
 - [`MohammedSaud404/rtl-terminal`](https://github.com/MohammedSaud404/rtl-terminal)
-- [`yechielby/claude-code-rtl-extension`](https://github.com/yechielby/claude-code-rtl-extension)
-- [`mmnaderi/antigravity-rtl`](https://github.com/mmnaderi/antigravity-rtl)
+- [`RustNegar/dosu`](https://github.com/RustNegar/dosu)
+- [`AmirAliManzar/WindowsTerminal-RTL`](https://github.com/AmirAliManzar/WindowsTerminal-RTL)

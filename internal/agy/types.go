@@ -15,6 +15,12 @@ type SessionSummary struct {
 	TranscriptLen int64     `json:"transcriptBytes"`
 }
 
+// CodeBlock holds a fenced code snippet extracted verbatim from logical Markdown.
+type CodeBlock struct {
+	Lang string `json:"lang"`
+	Code string `json:"code"`
+}
+
 // ToolCallSummary describes a single tool invocation emitted by a model step.
 type ToolCallSummary struct {
 	Name    string `json:"name"`
@@ -29,22 +35,21 @@ type ToolOutputPreview struct {
 	Error     string `json:"error,omitempty"`
 }
 
-// TurnMessage represents a render-ready user or assistant turn in a conversation.
+// TurnMessage represents a user or assistant turn in a conversation.
 type TurnMessage struct {
-	StepIndex    int                 `json:"stepIndex"`
-	Role         string              `json:"role"` // "user" | "assistant"
-	Type         string              `json:"type"`
-	Status       string              `json:"status"`
-	Model        string              `json:"model,omitempty"`
-	CreatedAt    string              `json:"createdAt,omitempty"`
-	RawContent   string              `json:"rawContent"`
-	RenderedHTML string              `json:"renderedHtml"`
-	Direction    string              `json:"direction"` // "rtl" | "ltr"
-	Thinking     string              `json:"thinking,omitempty"`
-	ThinkingHTML string              `json:"thinkingHtml,omitempty"`
-	ToolCalls    []ToolCallSummary   `json:"toolCalls,omitempty"`
-	ToolOutputs  []ToolOutputPreview `json:"toolOutputs,omitempty"`
-	IsTruncated  bool                `json:"isTruncated,omitempty"`
+	StepIndex   int                 `json:"stepIndex"`
+	Role        string              `json:"role"` // "user" | "assistant"
+	Type        string              `json:"type"`
+	Status      string              `json:"status"`
+	Model       string              `json:"model,omitempty"`
+	CreatedAt   string              `json:"createdAt,omitempty"`
+	RawContent  string              `json:"rawContent"`
+	Direction   string              `json:"direction"` // "rtl" | "ltr"
+	Thinking    string              `json:"thinking,omitempty"`
+	CodeBlocks  []CodeBlock         `json:"codeBlocks,omitempty"`
+	ToolCalls   []ToolCallSummary   `json:"toolCalls,omitempty"`
+	ToolOutputs []ToolOutputPreview `json:"toolOutputs,omitempty"`
+	IsTruncated bool                `json:"isTruncated,omitempty"`
 }
 
 // ConversationView contains the full parsed transcript and metadata for one session.

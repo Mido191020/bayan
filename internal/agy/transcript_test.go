@@ -22,6 +22,20 @@ func TestExtractUserPrompt(t *testing.T) {
 	}
 }
 
+func TestExtractCodeBlocks(t *testing.T) {
+	md := "شرح:\n```sql\nSELECT COUNT(*)\nFROM cd.facilities;\n```\nو:\n~~~powershell\ngit status\n~~~"
+	blocks := ExtractCodeBlocks(md)
+	if len(blocks) != 2 {
+		t.Fatalf("expected 2 code blocks, got %d", len(blocks))
+	}
+	if blocks[0].Lang != "sql" || blocks[0].Code != "SELECT COUNT(*)\nFROM cd.facilities;" {
+		t.Fatalf("unexpected block 0: %+v", blocks[0])
+	}
+	if blocks[1].Lang != "powershell" || blocks[1].Code != "git status" {
+		t.Fatalf("unexpected block 1: %+v", blocks[1])
+	}
+}
+
 func TestLoadConversationLargeLinesFallbackAndPartialEOF(t *testing.T) {
 	tmp := t.TempDir()
 	convID := "conv-test-123"
@@ -30,8 +44,7 @@ func TestLoadConversationLargeLinesFallbackAndPartialEOF(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Build a >120 KB assistant response line to ensure scanner handles large transcript_full lines.
-	longArabic := strings.Repeat("مرحبا يا ميدو، هذا اختبار طويل لنص عربي داخل سجل الجلسة. ", 1500)
+	longArabic := strings.Repeat("مرحبا يا ميدو، هذا اختبار طويل لنص عربي داخل سجل الجلسة. ", 1500) + "\n```sql\nSELECT 1;\n```"
 	step1, _ := json.Marshal(map[string]any{
 		"step_index": 0,
 		"source":     "USER_EXPLICIT",
@@ -63,7 +76,6 @@ func TestLoadConversationLargeLinesFallbackAndPartialEOF(t *testing.T) {
 		"type":       "SYSTEM_MESSAGE",
 		"content":    "Internal reminder",
 	})
-	// Incomplete trailing line simulating agy.exe currently flushing JSONL.
 	partialEOF := `{"step_index":4,"source":"MODEL","type":"PLANNER_RESPONSE","content":"incomple`
 
 	fullContent := strings.Join([]string{
@@ -95,6 +107,9 @@ func TestLoadConversationLargeLinesFallbackAndPartialEOF(t *testing.T) {
 	}
 	if view.Turns[1].Role != "assistant" || view.Turns[1].RawContent != strings.TrimSpace(longArabic) {
 		t.Fatalf("large assistant line did not preserve logical content cleanly")
+	}
+	if len(view.Turns[1].CodeBlocks) != 1 || view.Turns[1].CodeBlocks[0].Code != "SELECT 1;" {
+		t.Fatalf("expected extracted code block, got %+v", view.Turns[1].CodeBlocks)
 	}
 	if len(view.Turns[1].ToolCalls) != 1 || view.Turns[1].ToolCalls[0].Summary != "Sync repo" {
 		t.Fatalf("unexpected tool calls: %+v", view.Turns[1].ToolCalls)
