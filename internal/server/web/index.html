@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>بيان · bayan — AGY Live RTL Companion</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-ar">بيان</span>
+        <span class="brand-sep">·</span>
+        <span class="brand-en">bayan</span>
+        <span class="version-pill" id="version-pill">v0.1.0</span>
+      </div>
+
+      <div class="session-controls">
+        <select id="session-select" class="session-select" title="Switch AGY conversation"></select>
+        <button id="btn-live" class="pill-btn active" type="button" title="Auto-follow active AGY session and live turns">
+          <span class="live-dot"></span>
+          <span>Live</span>
+        </button>
+        <button id="btn-refresh" class="icon-btn" type="button" title="Refresh sessions">↻</button>
+      </div>
+
+      <div class="view-controls">
+        <div class="segmented" id="mode-switcher" role="group" aria-label="Rendering mode">
+          <button type="button" data-mode="auto" class="seg-btn active" title="Smart Mixed Arabic + Tech BiDi">Auto BiDi</button>
+          <button type="button" data-mode="rtl" class="seg-btn" title="Force Right-to-Left prose">RTL</button>
+          <button type="button" data-mode="ltr" class="seg-btn" title="Force Left-to-Right prose">LTR</button>
+          <button type="button" data-mode="raw" class="seg-btn" title="Disable BiDi formatting (Raw text)">Raw</button>
+        </div>
+        <div class="font-controls">
+          <button id="btn-font-dec" class="icon-btn" type="button" title="Decrease font size">A-</button>
+          <button id="btn-font-inc" class="icon-btn" type="button" title="Increase font size">A+</button>
+        </div>
+      </div>
+    </header>
+
+    <div class="session-meta-bar" id="session-meta-bar">
+      <span id="meta-workspace" class="meta-chip" dir="ltr">—</span>
+      <span id="meta-source" class="meta-chip muted" dir="ltr">Read-only mirror</span>
+      <span id="meta-turns" class="meta-chip muted">0 turns</span>
+    </div>
+
+    <main id="transcript-scroll" class="transcript-scroll">
+      <div id="transcript-container" class="transcript-container">
+        <div class="empty-state">Loading Antigravity CLI conversations…</div>
+      </div>
+    </main>
+
+    <button id="btn-jump-bottom" class="jump-bottom hidden" type="button">↓ New response</button>
+
+    <section class="composer-dock" id="composer-dock">
+      <div class="composer-toolbar">
+        <div class="composer-title-group">
+          <span class="composer-title">RTL Prompt Scratchpad</span>
+          <span class="composer-hint">Write clean Arabic + code, then Ctrl+Enter → paste into Windows Terminal</span>
+        </div>
+        <div class="composer-actions">
+          <select id="prompt-history" class="history-select" title="Recent copied prompts">
+            <option value="">History…</option>
+          </select>
+          <button id="btn-composer-dir" class="small-btn" type="button" title="Toggle composer base direction">Dir: Auto</button>
+          <button id="btn-wrap-code" class="small-btn" type="button" title="Wrap selected text in inline backticks">`Code`</button>
+          <button id="btn-preview-toggle" class="small-btn" type="button" title="Preview how prompt renders with BiDi">Preview</button>
+          <button id="btn-composer-clear" class="small-btn" type="button" title="Clear prompt">Clear</button>
+          <button id="btn-composer-collapse" class="small-btn" type="button" title="Collapse/expand scratchpad">▾</button>
+          <button id="btn-copy-prompt" class="primary-btn" type="button">Copy for AGY (Ctrl+Enter)</button>
+        </div>
+      </div>
+
+      <div class="composer-body" id="composer-body">
+        <textarea
+          id="prompt-composer"
+          dir="auto"
+          rows="3"
+          spellcheck="false"
+          placeholder="اكتب سؤالك بالعربي هنا مع أوامر git أو مسارات Windows أو SQL... واضغط Ctrl+Enter للنسخ النظيف إلى التيرمنال"
+        ></textarea>
+        <div id="composer-preview" class="composer-preview md-body hidden"></div>
+      </div>
+    </section>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
