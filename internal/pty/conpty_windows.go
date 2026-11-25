@@ -1,0 +1,426 @@
+//go:build windows
+
+package pty
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"runtime"
+	"strings"
+	"syscall"
+	"time"
+	"unsafe"
+
+	"github.com/Mido191020/bayan/internal/agy"
+	"github.com/Mido191020/bayan/internal/bidi"
+	"github.com/Mido191020/bayan/internal/term"
+)
+
+var (
+	k32 = syscall.NewLazyDLL("kernel32.dll")
+
+	procCreatePseudoConsole                = k32.NewProc("CreatePseudoConsole")
+	procResizePseudoConsole                = k32.NewProc("ResizePseudoConsole")
+	procClosePseudoConsole                 = k32.NewProc("ClosePseudoConsole")
+	procInitializeProcThreadAttributeList  = k32.NewProc("InitializeProcThreadAttributeList")
+	procUpdateProcThreadAttribute          = k32.NewProc("UpdateProcThreadAttribute")
+	procDeleteProcThreadAttributeList      = k32.NewProc("DeleteProcThreadAttributeList")
+	procCreateProcessW                     = k32.NewProc("CreateProcessW")
+	procGetStdHandle                       = k32.NewProc("GetStdHandle")
+	procGetConsoleMode                     = k32.NewProc("GetConsoleMode")
+	procSetConsoleMode                     = k32.NewProc("SetConsoleMode")
+	procWaitForSingleObject                = k32.NewProc("WaitForSingleObject")
+)
+
+const (
+	procThreadAttributePseudoConsole = 0x00020016
+	extendedStartupInfoPresent       = 0x00080000
+
+	stdInputHandle  = ^uintptr(9)  // -10
+	stdOutputHandle = ^uintptr(10) // -11
+
+	enableWindowInput               = 0x0008
+	enableExtendedFlags             = 0x0080
+	enableVirtualTerminalInput      = 0x0200
+	enableVirtualTerminalProcessing = 0x0004
+	disableNewlineAutoReturn        = 0x0008
+)
+
+type startupInfoEx struct {
+	StartupInfo   syscall.StartupInfo
+	AttributeList unsafe.Pointer
+}
+
+// RunWrapped executes cmdArgs inside a Windows ConPTY pseudo-console, applying
+// live Arabic BiDi + shaping to output lines while keeping interactive TUI controls intact.
+func RunWrapped(ctx context.Context, cmdArgs []string, agyDir string) (int, error) {
+	return RunWithIO(ctx, cmdArgs, agyDir, os.Stdin, os.Stdout, true)
+}
+
+// RunWithIO executes cmdArgs inside ConPTY using caller-supplied I/O streams.
+// When useHostConsole is true, host console modes are switched to VT pass-through
+// and Ctrl+Y triggers lossless logical Markdown copy from agyDir.
+func RunWithIO(
+	ctx context.Context,
+	cmdArgs []string,
+	agyDir string,
+	stdin io.Reader,
+	stdout io.Writer,
+	useHostConsole bool,
+) (int, error) {
+	if len(cmdArgs) == 0 {
+		return 1, fmt.Errorf("missing command to run")
+	}
+
+	exePath, err := exec.LookPath(cmdArgs[0])
+	if err != nil {
+		return 1, fmt.Errorf("find %q: %w", cmdArgs[0], err)
+	}
+
+	var argParts []string
+	argParts = append(argParts, syscall.EscapeArg(exePath))
+	for _, a := range cmdArgs[1:] {
+		argParts = append(argParts, syscall.EscapeArg(a))
+	}
+	cmdLinePtr, err := syscall.UTF16PtrFromString(strings.Join(argParts, " "))
+	if err != nil {
+		return 1, fmt.Errorf("encode command line: %w", err)
+	}
+
+	cols, rows := term.TerminalSize()
+	if cols < 40 {
+		cols = 100
+	}
+	if rows < 10 {
+		rows = 30
+	}
+
+	var hInRead, hInWrite syscall.Handle
+	if err := syscall.CreatePipe(&hInRead, &hInWrite, nil, 0); err != nil {
+		return 1, fmt.Errorf("create input pipe: %w", err)
+	}
+	var hOutRead, hOutWrite syscall.Handle
+	if err := syscall.CreatePipe(&hOutRead, &hOutWrite, nil, 0); err != nil {
+		_ = syscall.CloseHandle(hInRead)
+		_ = syscall.CloseHandle(hInWrite)
+		return 1, fmt.Errorf("create output pipe: %w", err)
+	}
+
+	var hPC uintptr
+	r, _, ptyErr := procCreatePseudoConsole.Call(
+		packCoord(cols, rows),
+		uintptr(hInRead),
+		uintptr(hOutWrite),
+		0,
+		uintptr(unsafe.Pointer(&hPC)),
+	)
+	if r != 0 || hPC == 0 {
+		_ = syscall.CloseHandle(hInRead)
+		_ = syscall.CloseHandle(hInWrite)
+		_ = syscall.CloseHandle(hOutRead)
+		_ = syscall.CloseHandle(hOutWrite)
+		return 1, fmt.Errorf("CreatePseudoConsole failed (hr=0x%x): %v", uint32(r), ptyErr)
+	}
+
+	// Child owns these pipe ends via ConPTY; close parent's duplicates now.
+	_ = syscall.CloseHandle(hInRead)
+	_ = syscall.CloseHandle(hOutWrite)
+
+	var attrSize uintptr
+	_, _, _ = procInitializeProcThreadAttributeList.Call(0, 1, 0, uintptr(unsafe.Pointer(&attrSize)))
+	attrBuf := make([]byte, attrSize)
+	if ok, _, err := procInitializeProcThreadAttributeList.Call(
+		uintptr(unsafe.Pointer(&attrBuf[0])),
+		1,
+		0,
+		uintptr(unsafe.Pointer(&attrSize)),
+	); ok == 0 {
+		_, _, _ = procClosePseudoConsole.Call(hPC)
+		_ = syscall.CloseHandle(hInWrite)
+		_ = syscall.CloseHandle(hOutRead)
+		return 1, fmt.Errorf("InitializeProcThreadAttributeList: %w", err)
+	}
+	defer procDeleteProcThreadAttributeList.Call(uintptr(unsafe.Pointer(&attrBuf[0])))
+
+	if ok, _, err := procUpdateProcThreadAttribute.Call(
+		uintptr(unsafe.Pointer(&attrBuf[0])),
+		0,
+		procThreadAttributePseudoConsole,
+		hPC,
+		unsafe.Sizeof(hPC),
+		0,
+		0,
+	); ok == 0 {
+		_, _, _ = procClosePseudoConsole.Call(hPC)
+		_ = syscall.CloseHandle(hInWrite)
+		_ = syscall.CloseHandle(hOutRead)
+		return 1, fmt.Errorf("UpdateProcThreadAttribute: %w", err)
+	}
+
+	var siEx startupInfoEx
+	siEx.StartupInfo.Cb = uint32(unsafe.Sizeof(siEx))
+	siEx.StartupInfo.Flags = syscall.STARTF_USESTDHANDLES
+	siEx.AttributeList = unsafe.Pointer(&attrBuf[0])
+
+	var pi syscall.ProcessInformation
+	ok, _, procErr := procCreateProcessW.Call(
+		0,
+		uintptr(unsafe.Pointer(cmdLinePtr)),
+		0,
+		0,
+		0,
+		extendedStartupInfoPresent,
+		0,
+		0,
+		uintptr(unsafe.Pointer(&siEx)),
+		uintptr(unsafe.Pointer(&pi)),
+	)
+	runtime.KeepAlive(attrBuf)
+	runtime.KeepAlive(cmdLinePtr)
+
+	if ok == 0 {
+		_, _, _ = procClosePseudoConsole.Call(hPC)
+		_ = syscall.CloseHandle(hInWrite)
+		_ = syscall.CloseHandle(hOutRead)
+		return 1, fmt.Errorf("CreateProcessW(%s): %w", exePath, procErr)
+	}
+	_ = syscall.CloseHandle(pi.Thread)
+	defer syscall.CloseHandle(pi.Process)
+
+	if useHostConsole {
+		restoreConsole := setupHostConsoleModes()
+		defer restoreConsole()
+	}
+
+	outFile := os.NewFile(uintptr(hOutRead), "conpty-out")
+	inFile := os.NewFile(uintptr(hInWrite), "conpty-in")
+
+	filter := bidi.NewStreamFilter(cols, stdout)
+
+	chunkCh := make(chan []byte, 64)
+	go func() {
+		buf := make([]byte, 8192)
+		for {
+			n, readErr := outFile.Read(buf)
+			if n > 0 {
+				cp := make([]byte, n)
+				copy(cp, buf[:n])
+				chunkCh <- cp
+			}
+			if readErr != nil {
+				close(chunkCh)
+				return
+			}
+		}
+	}()
+
+	outDone := make(chan struct{})
+	go func() {
+		defer close(outDone)
+		idleTimer := time.NewTimer(time.Hour)
+		idleTimer.Stop()
+		defer idleTimer.Stop()
+
+		for {
+			select {
+			case chunk, more := <-chunkCh:
+				if !more {
+					_ = filter.FlushPartial(true)
+					return
+				}
+				_, _ = filter.Write(chunk)
+				if !idleTimer.Stop() {
+					select {
+					case <-idleTimer.C:
+					default:
+					}
+				}
+				idleTimer.Reset(8 * time.Millisecond)
+
+			case <-idleTimer.C:
+				_ = filter.FlushPartial(false)
+			}
+		}
+	}()
+
+	stopCh := make(chan struct{})
+	if useHostConsole && stdin != nil {
+		go forwardHostStdin(stopCh, inFile, stdout, agyDir)
+	} else if stdin != nil {
+		go func() {
+			_, _ = io.Copy(inFile, stdin)
+		}()
+	}
+
+	if useHostConsole {
+		go watchTerminalResize(stopCh, hPC, filter, cols, rows)
+	}
+
+	// Wait for child process exit or caller context cancellation.
+	waitDone := make(chan uint32, 1)
+	go func() {
+		_, _ = syscall.WaitForSingleObject(pi.Process, syscall.INFINITE)
+		var code uint32
+		_ = syscall.GetExitCodeProcess(pi.Process, &code)
+		waitDone <- code
+	}()
+
+	var exitCode uint32
+	select {
+	case exitCode = <-waitDone:
+	case <-ctx.Done():
+		_ = syscall.TerminateProcess(pi.Process, 1)
+		exitCode = <-waitDone
+	}
+
+	close(stopCh)
+	_ = inFile.Close()
+	// Closing hPC signals EOF on hOutRead once ConPTY finishes draining buffered child output.
+	_, _, _ = procClosePseudoConsole.Call(hPC)
+
+	<-outDone
+	_ = outFile.Close()
+
+	return int(exitCode), nil
+}
+
+func packCoord(cols, rows int) uintptr {
+	return uintptr(uint16(cols)) | (uintptr(uint16(rows)) << 16)
+}
+
+func setupHostConsoleModes() func() {
+	hIn, _, _ := procGetStdHandle.Call(stdInputHandle)
+	hOut, _, _ := procGetStdHandle.Call(stdOutputHandle)
+
+	var origIn, origOut uint32
+	var hasIn, hasOut bool
+
+	if hIn != 0 && hIn != uintptr(syscall.InvalidHandle) {
+		if r, _, _ := procGetConsoleMode.Call(hIn, uintptr(unsafe.Pointer(&origIn))); r != 0 {
+			hasIn = true
+			newIn := uint32(enableVirtualTerminalInput | enableWindowInput | enableExtendedFlags)
+			_, _, _ = procSetConsoleMode.Call(hIn, uintptr(newIn))
+		}
+	}
+	if hOut != 0 && hOut != uintptr(syscall.InvalidHandle) {
+		if r, _, _ := procGetConsoleMode.Call(hOut, uintptr(unsafe.Pointer(&origOut))); r != 0 {
+			hasOut = true
+			newOut := origOut | enableVirtualTerminalProcessing | disableNewlineAutoReturn
+			_, _, _ = procSetConsoleMode.Call(hOut, uintptr(newOut))
+		}
+	}
+
+	return func() {
+		if hasIn {
+			_, _, _ = procSetConsoleMode.Call(hIn, uintptr(origIn))
+		}
+		if hasOut {
+			_, _, _ = procSetConsoleMode.Call(hOut, uintptr(origOut))
+		}
+	}
+}
+
+func forwardHostStdin(stopCh <-chan struct{}, dst *os.File, stdout io.Writer, agyDir string) {
+	hIn, _, _ := procGetStdHandle.Call(stdInputHandle)
+	isConsole := hIn != 0 && hIn != uintptr(syscall.InvalidHandle)
+
+	buf := make([]byte, 4096)
+	for {
+		select {
+		case <-stopCh:
+			return
+		default:
+		}
+
+		if isConsole {
+			waitRes, _, _ := procWaitForSingleObject.Call(hIn, 50)
+			if waitRes != 0 {
+				continue
+			}
+		}
+
+		n, err := os.Stdin.Read(buf)
+		if n > 0 {
+			chunk := buf[:n]
+			if containsCtrlY(chunk) {
+				go copyLatestAssistantToClipboard(agyDir, stdout)
+				chunk = stripCtrlY(chunk)
+			}
+			if len(chunk) > 0 {
+				if _, wErr := dst.Write(chunk); wErr != nil {
+					return
+				}
+			}
+		}
+		if err != nil {
+			return
+		}
+	}
+}
+
+func containsCtrlY(b []byte) bool {
+	if bytes.IndexByte(b, 0x19) >= 0 {
+		return true
+	}
+	// Windows Terminal win32-input-mode Ctrl+Y keydown: \x1b[89;...;25;1;..._
+	return bytes.Contains(b, []byte("\x1b[89;")) && bytes.Contains(b, []byte(";25;1;"))
+}
+
+func stripCtrlY(b []byte) []byte {
+	if bytes.IndexByte(b, 0x19) < 0 {
+		return nil
+	}
+	out := make([]byte, 0, len(b))
+	for _, ch := range b {
+		if ch != 0x19 {
+			out = append(out, ch)
+		}
+	}
+	return out
+}
+
+func copyLatestAssistantToClipboard(agyDir string, stdout io.Writer) {
+	if agyDir == "" {
+		return
+	}
+	_, activeID, err := agy.DiscoverSessions(agyDir, 1)
+	if err != nil || activeID == "" {
+		return
+	}
+	conv, err := agy.LoadConversation(agyDir, activeID)
+	if err != nil {
+		return
+	}
+	for i := len(conv.Turns) - 1; i >= 0; i-- {
+		if conv.Turns[i].Role == "assistant" && strings.TrimSpace(conv.Turns[i].RawContent) != "" {
+			if err := term.CopyToClipboard(conv.Turns[i].RawContent); err == nil {
+				_, _ = io.WriteString(stdout, "\x1b]0;✓ bayan: Copied clean logical Markdown to Clipboard!\x07")
+			}
+			return
+		}
+	}
+}
+
+func watchTerminalResize(stopCh <-chan struct{}, hPC uintptr, filter *bidi.StreamFilter, initCols, initRows int) {
+	cols, rows := initCols, initRows
+	ticker := time.NewTicker(200 * time.Millisecond)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-stopCh:
+			return
+		case <-ticker.C:
+			nc, nr := term.TerminalSize()
+			if nc != cols || nr != rows {
+				cols, rows = nc, nr
+				_, _, _ = procResizePseudoConsole.Call(hPC, packCoord(cols, rows))
+				filter.SetWidth(cols)
+			}
+		}
+	}
+}

@@ -13,11 +13,12 @@ import (
 
 	"github.com/Mido191020/bayan/internal/agy"
 	"github.com/Mido191020/bayan/internal/bidi"
+	"github.com/Mido191020/bayan/internal/pty"
 	"github.com/Mido191020/bayan/internal/term"
 	"github.com/Mido191020/bayan/internal/tui"
 )
 
-const version = "v0.2.0"
+const version = "v0.3.0"
 
 func main() {
 	term.InitConsole()
@@ -29,6 +30,12 @@ func main() {
 			return
 		case "-h", "--help", "help":
 			printUsage()
+			return
+		case "agy":
+			runAGY(os.Args[2:])
+			return
+		case "run":
+			runWrappedCmd(os.Args[2:])
 			return
 		case "watch":
 			runWatch(os.Args[2:])
@@ -68,9 +75,11 @@ func hasWatchOnlyFlag(args []string) bool {
 }
 
 func printUsage() {
-	fmt.Printf(`bayan %s — Pure-Terminal Arabic BiDi/Shaping Engine & Live AGY Viewer for PowerShell
+	fmt.Printf(`bayan %s — Single-Window ConPTY Arabic Fix, Live TUI & PowerShell Filter
 
 Usage:
+  bayan agy [agy args...]          Run agy IN PLACE inside a single PowerShell window (ConPTY + Ctrl+Y copy)
+  bayan run <cmd> [args...]        Wrap any CLI tool in ConPTY Arabic BiDi + shaping
   bayan [watch flags]              Launch interactive live split-pane TUI (default)
   <cmd> | bayan [--width N]        Pipe PowerShell output through BiDi & Arabic shaper
   bayan last [flags]               Print latest AGY turn(s) cleanly in PowerShell
@@ -78,6 +87,9 @@ Usage:
   bayan demo [--width N]           Run the 6 mixed Arabic/SQL/Windows-path test cases
   bayan init pwsh                  Print PowerShell $PROFILE setup snippet
   bayan --version                  Print version and exit
+
+In-Place ConPTY Hotkeys (bayan agy / bayan run):
+  Ctrl+Y                           Copy latest AGY response (100%% clean logical Markdown) to Clipboard
 
 Watch Flags:
   -c, --conversation <id>          Watch a specific AGY conversation ID
@@ -91,6 +103,42 @@ Last Flags:
   --width <cols>                   Wrap width (default auto terminal width)
   --raw                            Disable BiDi shaping (raw logical text)
 `, version)
+}
+
+func runAGY(args []string) {
+	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM)
+	defer cancel()
+
+	cmdArgs := append([]string{"agy"}, args...)
+	code, err := pty.RunWrapped(ctx, cmdArgs, resolveAGYDir(""))
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "error running wrapped agy: %v\n", err)
+		os.Exit(1)
+	}
+	os.Exit(code)
+}
+
+func runWrappedCmd(args []string) {
+	fs := flag.NewFlagSet("run", flag.ExitOnError)
+	var agyDir string
+	fs.StringVar(&agyDir, "agy-dir", "", "Path to AGY data directory (used for Ctrl+Y lossless copy)")
+	_ = fs.Parse(args)
+
+	cmdArgs := fs.Args()
+	if len(cmdArgs) == 0 {
+		fmt.Fprintln(os.Stderr, "usage: bayan run [--agy-dir <dir>] <command> [args...]")
+		os.Exit(1)
+	}
+
+	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM)
+	defer cancel()
+
+	code, err := pty.RunWrapped(ctx, cmdArgs, resolveAGYDir(agyDir))
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "error running %q: %v\n", cmdArgs[0], err)
+		os.Exit(1)
+	}
+	os.Exit(code)
 }
 
 func runWatch(args []string) {
@@ -174,7 +222,6 @@ func runLast(args []string) {
 		os.Exit(1)
 	}
 
-	// Collect turns that actually have prose/content.
 	var nonEmpty []agy.TurnMessage
 	for _, t := range conv.Turns {
 		if strings.TrimSpace(t.RawContent) != "" {
@@ -188,7 +235,6 @@ func runLast(args []string) {
 
 	var selected []agy.TurnMessage
 	if count == 1 {
-		// Default `bayan last` prefers the latest assistant response.
 		found := false
 		for i := len(nonEmpty) - 1; i >= 0; i-- {
 			if nonEmpty[i].Role == "assistant" {
@@ -260,7 +306,7 @@ func runRender(args []string) {
 		os.Exit(1)
 	}
 
-	text := strings.TrimPrefix(string(rawBytes), "\uFEFF") // Strip PowerShell 5.1 UTF-8 BOM
+	text := strings.TrimPrefix(string(rawBytes), "\uFEFF")
 	opts := buildRenderOpts(width, raw, noColor)
 	out := bidi.RenderTerminalMarkdown(text, opts)
 	fmt.Println(out)
@@ -317,11 +363,13 @@ func runInit(args []string) {
 $OutputEncoding           = [System.Text.UTF8Encoding]::new($false)
 
 function bayan { & %q @args }
+function agy-rtl { & %q agy @args }
+# Optional: wrap 'agy' itself automatically in single-window ConPTY RTL mode:
+# function agy { & %q agy @args }
 function Out-Bayan { $input | Out-String | & %q render - }
 Set-Alias -Name bay -Value Out-Bayan
-function agy-ar { & agy -p ($args -join " ") | & %q }
 # ============================================================
-`, exePath, exePath, exePath)
+`, exePath, exePath, exePath, exePath)
 }
 
 func resolveAGYDir(override string) string {
