@@ -131,13 +131,44 @@ func TestAltScreenAndInlineRedrawGridInvariants(t *testing.T) {
 		}
 	})
 
+	t.Run("alt_screen_1049h_handoff_and_1049l_recovery", func(t *testing.T) {
+		in := []byte("قبل\r\n\x1b[?1049h\x1b[2;5Hمرحبا\x1b[?1049lبعد\r\n")
+		got := captureGrid(t, 30, 5, in)
+		if got.AltScreen {
+			t.Fatalf("expected AltScreen=false after ?1049l handoff")
+		}
+		row0 := rowText(got.Lines[0])
+		row1 := rowText(got.Lines[1])
+		if !strings.Contains(row0, bidi.ShapeArabicVisual("قبل")) {
+			t.Fatalf("expected shaped pre-alt-screen Arabic on row 0, got %q", row0)
+		}
+		if !strings.Contains(row1, bidi.ShapeArabicVisual("بعد")) {
+			t.Fatalf("expected shaped post-alt-screen Arabic on row 1, got %q", row1)
+		}
+	})
+
 	t.Run("inline_redraw_2026h_cuu_ed_never_erases_scrollback", func(t *testing.T) {
 		in := []byte("committed header\r\n" +
 			"\x1b[?2026hspinner line 1\r\nline 2\x1b[?2026l" +
-			"\x1b[?2026h\r\x1b[1A\x1b[0Jلا\r\nupdated\x1b[?2026l")
-		got := captureGrid(t, 40, 6, in)
+			"\x1b[?2026h\r\x1b[1A\x1b[0Jلا\r\nupdated\x1b[?2026l\r\n" +
+			"clean1\r\nclean2\r\nتم\r\n")
+		got := captureGrid(t, 40, 8, in)
 		if !strings.HasPrefix(rowText(got.Lines[0]), "committed header") {
 			t.Fatalf("committed header row 0 was erased or corrupted: %q", rowText(got.Lines[0]))
+		}
+		// After ?2026h + CUU + ED, row 2 should contain "updated" and later prose "تم" should be shaped.
+		if !strings.HasPrefix(rowText(got.Lines[2]), "updated") {
+			t.Fatalf("expected row 2 to be updated in-place to 'updated', got %q", rowText(got.Lines[2]))
+		}
+		foundShaped := false
+		for _, ln := range got.Lines {
+			if strings.Contains(rowText(ln), bidi.ShapeArabicVisual("تم")) {
+				foundShaped = true
+				break
+			}
+		}
+		if !foundShaped {
+			t.Fatalf("expected ModeAppendProse recovery to shape 'تم' after inline redraw")
 		}
 	})
 

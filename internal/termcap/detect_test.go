@@ -46,6 +46,14 @@ func TestResolveBidiModePrecedence(t *testing.T) {
 				t.Setenv("STY", "")
 				t.Setenv("VTE_VERSION", "")
 				t.Setenv("KONSOLE_VERSION", "")
+				t.Setenv("WT_SESSION", "")
+				t.Setenv("TERM_PROGRAM", "")
+				t.Setenv("KITTY_WINDOW_ID", "")
+				t.Setenv("GHOSTTY_RESOURCES_DIR", "")
+				t.Setenv("ALACRITTY_WINDOW_ID", "")
+				t.Setenv("ALACRITTY_SOCKET", "")
+				t.Setenv("WEZTERM_PANE", "")
+				t.Setenv("WEZTERM_EXECUTABLE", "")
 				t.Setenv(tc.key, tc.val)
 				res := Resolve("auto", false)
 				if res.Transform {
@@ -59,10 +67,13 @@ func TestResolveBidiModePrecedence(t *testing.T) {
 		for _, tc := range []struct {
 			key, val string
 		}{
+			{"VTE_VERSION", "5600"},
 			{"WT_SESSION", "abc-123"},
 			{"TERM_PROGRAM", "vscode"},
 			{"TERM_PROGRAM", "WezTerm"},
+			{"WEZTERM_PANE", "0"},
 			{"TERM_PROGRAM", "iTerm.app"},
+			{"TERM_PROGRAM", "kitty"},
 			{"KITTY_WINDOW_ID", "1"},
 			{"GHOSTTY_RESOURCES_DIR", "/usr/share/ghostty"},
 			{"ALACRITTY_WINDOW_ID", "0x1234"},
@@ -72,6 +83,14 @@ func TestResolveBidiModePrecedence(t *testing.T) {
 				t.Setenv("STY", "")
 				t.Setenv("VTE_VERSION", "")
 				t.Setenv("KONSOLE_VERSION", "")
+				t.Setenv("WT_SESSION", "")
+				t.Setenv("TERM_PROGRAM", "")
+				t.Setenv("KITTY_WINDOW_ID", "")
+				t.Setenv("GHOSTTY_RESOURCES_DIR", "")
+				t.Setenv("ALACRITTY_WINDOW_ID", "")
+				t.Setenv("ALACRITTY_SOCKET", "")
+				t.Setenv("WEZTERM_PANE", "")
+				t.Setenv("WEZTERM_EXECUTABLE", "")
 				t.Setenv(tc.key, tc.val)
 				res := Resolve("auto", false)
 				if !res.Transform {
