@@ -52,6 +52,7 @@ var (
 	reURLStrip        = regexp.MustCompile(`(?:https?|file)://\S+`)
 	reWinPathStrip    = regexp.MustCompile(`[A-Za-z]:\\\S+`)
 	reUnixPathStrip   = regexp.MustCompile(`(?:~|\.\.?)/\S+`)
+	reQuotedText      = regexp.MustCompile(`"[^"]*"|'[^']*'`)
 )
 
 // ClassifyDirection determines whether a prose block ("rtl" or "ltr") should be
@@ -91,6 +92,12 @@ func ClassifyDirection(raw string) string {
 	}
 
 	if arCount > 0 && (firstStrongArabic || arCount*10 >= latCount*3) {
+		if !firstStrongArabic && latCount > 0 {
+			unquoted := reQuotedText.ReplaceAllString(stripped, " ")
+			if !ContainsRTL(unquoted) {
+				return "ltr"
+			}
+		}
 		return "rtl"
 	}
 	return "ltr"
@@ -150,6 +157,9 @@ var techTokenPatterns = []tokenPattern{
 		re: regexp.MustCompile(`\b\d{4}-\d{2}-\d{2}(?:[T\s]\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:\d{2})?)?\b`),
 	},
 	{
+		re: regexp.MustCompile(`\b\d+(?:\.\d+)?%`),
+	},
+	{
 		re: regexp.MustCompile(`\b\d+\.\d+(?:\.\d+)*\b`),
 	},
 	// 8. CLI flags preceded by start-of-string or whitespace: --output-format, -p
@@ -196,7 +206,7 @@ func findEarliestTechToken(s string, pos int) (absStart, absEnd int, found bool)
 		if aEnd <= aStart || ContainsArabic(s[aStart:aEnd]) {
 			continue
 		}
-		if bestStart == -1 || aStart < bestStart {
+		if bestStart == -1 || aStart < bestStart || (aStart == bestStart && aEnd > bestEnd) {
 			bestStart = aStart
 			bestEnd = aEnd
 		}

@@ -192,13 +192,13 @@ func runWrappedCmd(args []string) {
 	fs.BoolVar(&accessible, "accessible", false, "Raw logical passthrough for screen readers")
 	_ = fs.Parse(args)
 
+	res := resolveBidiOrExit(bidiMode, accessible)
+
 	cmdArgs := fs.Args()
 	if len(cmdArgs) == 0 {
 		fmt.Fprintln(os.Stderr, "usage: bayan run [--bidi-mode=auto|force|off] [--accessible] [--agy-dir <dir>] <command> [args...]")
 		os.Exit(1)
 	}
-
-	res := termcap.Resolve(bidiMode, accessible)
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM)
 	defer cancel()
 
@@ -230,10 +230,9 @@ func runWatch(args []string) {
 	fs.BoolVar(&accessible, "accessible", false, "Raw logical passthrough for screen readers")
 	_ = fs.Parse(args)
 
-	if !raw {
-		if res := resolveBidiOrExit(bidiMode, accessible); !res.Transform {
-			raw = true
-		}
+	res := resolveBidiOrExit(bidiMode, accessible)
+	if !raw && !res.Transform {
+		raw = true
 	}
 
 	if convID == "" {
@@ -280,10 +279,9 @@ func runLast(args []string) {
 	fs.BoolVar(&accessible, "accessible", false, "Raw logical passthrough for screen readers")
 	_ = fs.Parse(args)
 
-	if !raw {
-		if res := resolveBidiOrExit(bidiMode, accessible); !res.Transform {
-			raw = true
-		}
+	res := resolveBidiOrExit(bidiMode, accessible)
+	if !raw && !res.Transform {
+		raw = true
 	}
 
 	if convID == "" {
@@ -300,6 +298,7 @@ func runLast(args []string) {
 	if count == 0 {
 		count = 1
 	}
+	opts := buildRenderOpts(width, raw, noColor)
 	agyDir = resolveAGYDir(agyDir)
 
 	if convID == "" {
@@ -353,7 +352,6 @@ func runLast(args []string) {
 		selected = nonEmpty[start:]
 	}
 
-	opts := buildRenderOpts(width, raw, noColor)
 	for idx, t := range selected {
 		if idx > 0 {
 			fmt.Println()
@@ -398,11 +396,11 @@ func runRender(args []string) {
 	fs.BoolVar(&accessible, "accessible", false, "Raw logical passthrough for screen readers")
 	_ = fs.Parse(args)
 
-	if !raw {
-		if res := resolveBidiOrExit(bidiMode, accessible); !res.Transform {
-			raw = true
-		}
+	res := resolveBidiOrExit(bidiMode, accessible)
+	if !raw && !res.Transform {
+		raw = true
 	}
+	opts := buildRenderOpts(width, raw, noColor)
 
 	var rawBytes []byte
 	var err error
@@ -431,7 +429,6 @@ func runRender(args []string) {
 	}
 
 	text := strings.TrimPrefix(string(rawBytes), "\uFEFF")
-	opts := buildRenderOpts(width, raw, noColor)
 	out := bidi.RenderTerminalMarkdown(text, opts)
 	fmt.Println(out)
 }

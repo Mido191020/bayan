@@ -243,10 +243,16 @@ test/vtharness/     Isolated nested Go module (charmbracelet/x/vt 2D cell-grid o
 ```powershell
 $env:CGO_ENABLED = "0"
 go vet ./...
-go test -v -count=1 ./...
+go test -v -timeout=60s -count=1 ./...
 ```
 
-The test suite verifies real Windows `ConPTY` child execution, captured Windows 11 ANSI/OSC 8 streams, byte-by-byte UTF-8/ESC chunking, exact Unicode Presentation Form shaping (`تم`, `اليومي`, `كلام`, `ملاحظة`, `على`, `نفّذ`), all 6 mixed Arabic/technical cases, bracket mirroring, double-pipe idempotence, and large (>100 KB) JSONL transcript parsing.
+The test suite (pure Go 1.24 stdlib, `CGO_ENABLED=0`, zero external dependencies in root `go.mod`) includes:
+
+- **100-Case Real-World Adversarial Corpus (`internal/bidi/adversarial_100_test.go`, `testdata/adversarial_100.json`):** 100/100 cases (`T001`–`T100`) across 10 categories — Pure Arabic & `Lam-Alef` ligatures, Harakat/Tashkeel, Persian `ZWNJ` & Urdu Forms-A, Hebrew, Windows/UNC/Unix paths & CLI flags, SQL/JSON/Regex/inline code, nested/crossed brackets, ANSI SGR/OSC 8/ConPTY `CUF`, Markdown wrapping/tables/lists/fences, and stream fragmentation (`?1049h`, `?2026h`, `DSR \x1b[6n`, 1-byte chunking, and double-pipe idempotence) — verified across `RenderTerminalMarkdown`, `StreamFilter`, `TransformANSILine`, and `sanitize.ForClipboard`.
+- **1,000-Case Deterministic Terminal/PowerShell Stress Harness (`internal/bidi/stress_1000_test.go`):** Seeded (`20261213`) 1,000/1000 stress suite asserting zero panics/hangs, valid UTF-8, exact alt-screen/inline-redraw byte conservation, `1..17`-byte chunk invariance, Arabic/Persian idempotence, verbatim LTR technical token preservation, zero Presentation Forms clipboard leakage, table row width equality, and non-blocking `DSR \x1b[6n`.
+- **Live Windows ConPTY Execution (`internal/pty/conpty_windows_test.go`, `internal/pty/stress_conpty_windows_test.go`):** Real `CreatePseudoConsole` + Win32 Job Object batch runs streaming mixed Arabic/Persian/Hebrew, Windows paths, SQL, `git diff`, trees, and progress bars through `pwsh` and `python`.
+- **Isolated 2D VT Cell-Grid Oracle (`test/vtharness`):** Nested Go module (`charmbracelet/x/vt`) verifying 2D terminal cell placement without adding dependencies to root `go.mod`.
+- **4 Go Fuzz Targets (`internal/bidi/bidi_fuzz_test.go`):** Native `go test -fuzz` targets for `TransformANSILine`, `StreamFilter`, `RenderTerminalMarkdown`, and `ShapeArabicVisual`.
 
 ---
 

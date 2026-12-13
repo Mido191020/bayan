@@ -148,6 +148,37 @@ func RenderTerminalMarkdown(md string, opts Options) string {
 			continue
 		}
 
+		// 5.5. git diff blocks — preserve lines and pin +/- gutters LTR.
+		if isDiffStartLine(lines, i) {
+			for i < n && isDiffBodyLine(lines[i]) {
+				out = append(out, TransformStructuredLine(lines[i], 0))
+				i++
+			}
+			out = append(out, "")
+			continue
+		}
+
+		// 5.6. Tree-view blocks (├──, └──) — preserve lines and pin tree prefixes LTR.
+		if isTreeLine(line) {
+			for i < n && (isTreeLine(lines[i]) || isPureBorderLine(lines[i])) {
+				out = append(out, TransformStructuredLine(lines[i], 0))
+				i++
+			}
+			out = append(out, "")
+			continue
+		}
+
+		// 5.7. Progress bar lines — isolate progress tokens LTR so bars/arrows never mirror.
+		if hasProgressBar(line) {
+			w := 0
+			if opts.RightAlign {
+				w = opts.Width
+			}
+			out = append(out, TransformStructuredLine(line, w))
+			i++
+			continue
+		}
+
 		// 6. Ordered and Unordered Lists.
 		if _, _, _, _, ok := parseListLine(line); ok {
 			for i < n {
@@ -186,6 +217,9 @@ func RenderTerminalMarkdown(md string, opts Options) string {
 				break
 			}
 			if i+1 < n && strings.Contains(cur, "|") && reTableSep.MatchString(lines[i+1]) {
+				break
+			}
+			if isDiffStartLine(lines, i) || isTreeLine(cur) || hasProgressBar(cur) {
 				break
 			}
 			pLines = append(pLines, curTrim)
@@ -449,4 +483,55 @@ func splitTableRow(row string) []string {
 		parts[i] = strings.TrimSpace(parts[i])
 	}
 	return parts
+}
+
+func stripLeadingANSI(line string) string {
+	pos := 0
+	for pos < len(line) && line[pos] == 0x1b {
+		pos = skipANSISeq(line, pos)
+	}
+	return line[pos:]
+}
+
+func isDiffStartLine(lines []string, idx int) bool {
+	rest := stripLeadingANSI(lines[idx])
+	if strings.HasPrefix(rest, "diff --git ") {
+		return true
+	}
+	if strings.HasPrefix(rest, "@@ ") && strings.Contains(rest[3:], " @@") {
+		return true
+	}
+	if strings.HasPrefix(rest, "--- ") && !reHorizRule.MatchString(rest) && idx+1 < len(lines) {
+		nextRest := stripLeadingANSI(lines[idx+1])
+		if strings.HasPrefix(nextRest, "+++ ") {
+			return true
+		}
+	}
+	return false
+}
+
+func isDiffBodyLine(line string) bool {
+	rest := stripLeadingANSI(line)
+	if rest == "" {
+		return false
+	}
+	for _, pfx := range []string{
+		"diff --git ", "index ", "--- ", "+++ ",
+		"new file mode ", "deleted file mode ",
+		"rename from ", "rename to ", "@@ ", `\ No newline`,
+	} {
+		if strings.HasPrefix(rest, pfx) {
+			return true
+		}
+	}
+	return rest[0] == '+' || rest[0] == '-' || rest[0] == ' '
+}
+
+func isTreeLine(line string) bool {
+	_, ok := tryTransformTreeLine(line)
+	return ok
+}
+
+func hasProgressBar(line string) bool {
+	return isolateProgressTokens(line) != line
 }
