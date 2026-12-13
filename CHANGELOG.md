@@ -16,6 +16,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Polished `README.md` with badges, installation options, architecture overview, and roadmap.
 - Replaced personal local example paths in demo/tests with generic paths and formatted all Go source files with `gofmt`.
 
+### Fixed
+- `VisibleWidth` now skips ANSI OSC sequences (including BEL- and ST-terminated OSC 8 hyperlinks), fixing right-alignment on Arabic lines containing clickable links.
+- `stripCtrlY` now strips Windows Terminal win32-input-mode Ctrl+Y sequences without dropping adjacent keystrokes bundled in the same read buffer.
+- Eliminated a concurrent `stdout` write race during `Ctrl+Y` clipboard title updates via mutex-protected `StreamFilter.WriteRaw`, and added buffer compaction in `StreamFilter.Write`.
+- Added defensive guards for `attrSize == 0` in `ConPTY` process creation and `max <= 0` in `truncateRunes`.
+
 ## [0.3.0] - 2026-11-25
 
 ### Added
@@ -42,5 +48,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 [Unreleased]: https://github.com/Mido191020/bayan/compare/v0.3.0...HEAD
 [0.3.0]: https://github.com/Mido191020/bayan/releases/tag/v0.3.0
-[0.2.0]: https://github.com/Mido191020/bayan/releases/tag/v0.2.0
-[0.1.0]: https://github.com/Mido191020/bayan/releases/tag/v0.1.0

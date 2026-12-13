@@ -200,3 +200,51 @@ func TestWrappingBracketsFencedCodeAndDoubleReversalGuard(t *testing.T) {
 		}
 	})
 }
+
+func TestVisibleWidthWithCSIAndOSC8(t *testing.T) {
+	cases := []struct {
+		name  string
+		input string
+		want  int
+	}{
+		{"plain_ascii", "hello", 5},
+		{"csi_color", "\x1b[38;5;75mhello\x1b[0m", 5},
+		{"osc8_bel_with_trailing_text", "\x1b]8;;https://example.com\x07link\x1b]8;;\x07 world", 10},
+		{"osc8_st_with_trailing_text", "\x1b]8;;https://example.com\x1b\\link\x1b]8;;\x1b\\ ok", 7},
+		{"osc8_arabic_with_harakat", "\x1b]8;;https://example.com\x07" + ShapeArabicVisual("نفّذ") + "\x1b]8;;\x07!", 4},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := VisibleWidth(tc.input); got != tc.want {
+				t.Fatalf("VisibleWidth(%q) = %d, want %d", tc.input, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestShapeArabicVisualEdgeCases(t *testing.T) {
+	t.Run("harakat_between_lam_and_alef", func(t *testing.T) {
+		// Fatha (0x064E) between Lam (0x0644) and Alef (0x0627) must still form Lam-Alef ligature.
+		got := ShapeArabicVisual("لَا")
+		runes := []rune(got)
+		if len(runes) != 2 || runes[0] != 0xFEFB || runes[1] != 0x064E {
+			t.Fatalf("ShapeArabicVisual(\"لَا\") = %U, want [U+FEFB U+064E]", runes)
+		}
+	})
+
+	t.Run("leading_combining_mark_safe", func(t *testing.T) {
+		// Leading harakat without a base letter must not panic.
+		got := ShapeArabicVisual("\u064Eتم")
+		if got == "" {
+			t.Fatalf("expected non-empty shaped output")
+		}
+	})
+
+	t.Run("persian_letters_shaped", func(t *testing.T) {
+		got := ShapeArabicVisual("پچگ")
+		if !HasPresentationForms(got) {
+			t.Fatalf("expected Persian letters to shape into presentation forms, got %q", got)
+		}
+	})
+}

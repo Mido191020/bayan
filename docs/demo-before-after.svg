@@ -1,0 +1,180 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 470" width="1200" height="470" role="img" aria-label="Comparison of Arabic RTL rendering in Windows Terminal before and after bayan">
+  <defs>
+    <style>
+      .mono {
+        font-family: "Cascadia Mono", "Cascadia Code", Consolas, "Courier New", ui-monospace, monospace;
+      }
+      .ui {
+        font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
+      }
+      .arabic-rtl {
+        font-family: "Cascadia Mono", "Segoe UI", Tahoma, Arial, sans-serif;
+      }
+      .arabic-broken {
+        font-family: "Cascadia Mono", Consolas, "Courier New", monospace;
+        direction: ltr;
+        unicode-bidi: bidi-override;
+      }
+    </style>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0d1117"/>
+      <stop offset="100%" stop-color="#11161f"/>
+    </linearGradient>
+    <clipPath id="leftClip">
+      <rect x="16" y="16" width="574" height="438" rx="10"/>
+    </clipPath>
+    <clipPath id="rightClip">
+      <rect x="610" y="16" width="574" height="438" rx="10"/>
+    </clipPath>
+  </defs>
+
+  <!-- Outer GitHub-friendly dark backdrop -->
+  <rect x="0" y="0" width="1200" height="470" rx="14" fill="url(#bgGrad)"/>
+
+  <!-- =================================================================== -->
+  <!-- LEFT PANE: Before (Raw Windows Terminal)                            -->
+  <!-- =================================================================== -->
+  <g clip-path="url(#leftClip)">
+    <!-- Terminal body -->
+    <rect x="16" y="16" width="574" height="438" fill="#0c0c0c"/>
+    <!-- Windows 11 Terminal Title Bar -->
+    <rect x="16" y="16" width="574" height="36" fill="#1e1e1e"/>
+    <!-- Active Tab -->
+    <path d="M24 52 L24 27 Q24 22 29 22 L336 22 Q341 22 341 27 L341 52 Z" fill="#0c0c0c"/>
+    <!-- PowerShell icon badge -->
+    <rect x="34" y="30" width="16" height="13" rx="2" fill="#2b579a"/>
+    <text x="37" y="40" class="mono" font-size="9" font-weight="700" fill="#ffffff">&gt;_</text>
+    <!-- Tab Title -->
+    <text x="58" y="41" class="ui" font-size="12" font-weight="600" fill="#e6edf3">Before (Raw Windows Terminal)</text>
+    <!-- Status badge -->
+    <rect x="352" y="27" width="66" height="19" rx="9.5" fill="#3b161b" stroke="#f85149" stroke-width="0.9"/>
+    <circle cx="364" cy="36.5" r="3" fill="#f85149"/>
+    <text x="373" y="40" class="ui" font-size="10" font-weight="700" fill="#ffa198">BROKEN</text>
+    <!-- Windows 11 Caption Buttons -->
+    <line x1="516" y1="35" x2="526" y2="35" stroke="#8b949e" stroke-width="1.2"/>
+    <rect x="541" y="30" width="9" height="9" fill="none" stroke="#8b949e" stroke-width="1.2"/>
+    <line x1="566" y1="30" x2="575" y2="39" stroke="#8b949e" stroke-width="1.2"/>
+    <line x1="575" y1="30" x2="566" y2="39" stroke="#8b949e" stroke-width="1.2"/>
+
+    <!-- Command Prompt -->
+    <text x="32" y="78" class="mono" font-size="12.5" fill="#8b949e">PS C:\dev\bayan&gt; <tspan fill="#e6edf3">bayan demo --raw</tspan></text>
+    <line x1="32" y1="90" x2="574" y2="90" stroke="#21262d" stroke-width="1"/>
+
+    <!-- Section Header (broken) -->
+    <text x="32" y="114" class="mono" font-size="12.5" font-weight="700" fill="#d29922">## <tspan class="arabic-broken">ﺏﻱﺍﻥ</tspan> · bayan — Raw AtlasEngine Output</text>
+
+    <!-- Line 1: Reversed, disconnected Arabic + broken Lam-Alef backslash bug -->
+    <text x="32" y="150" class="arabic-broken" font-size="13" fill="#c9d1d9">1. ﻡﺭﺡﺏﺍ ﺏﻙ، ﻉﺭﺽ ﺍﻝﻝﻍﺓ ﺍﻝﻉﺭﺏﻱﺓ ﺏ<tspan fill="#ff7b72" font-weight="700">\</tspan> ﺍﺥﻁﺍء ﺩﺍﺥﻝ ﺍﻝﺕﻱﺭﻡﻥﺍﻝ.</text>
+
+    <!-- Line 2: Disconnected reversed Arabic + raw unstyled filename -->
+    <text x="32" y="192" class="arabic-broken" font-size="13" fill="#c9d1d9">2. ﺕﻡ ﺕﺡﺩﻱﺙ ﺍﻝﻡﻝﻑ <tspan fill="#79c0ff">Daily_Progress_Log.md</tspan> ﺏﻥﺝﺍﺡ.</text>
+
+    <!-- Line 3: Disconnected reversed Arabic + git status -->
+    <text x="32" y="234" class="arabic-broken" font-size="13" fill="#c9d1d9">3. ﻥﻑﺫ <tspan fill="#a5d6ff">git status</tspan> ﻭﺏﻉﺩﻩﺍ ﺭﺍﺝﻉ ﺍﻝﻥﺕﻱﺝﺓ.</text>
+
+    <!-- Line 4: Scrambled date & decimal -->
+    <text x="32" y="276" class="arabic-broken" font-size="13" fill="#c9d1d9">4. ﺍﻝﺕﺍﺭﻱﺥ: <tspan fill="#ff7b72">25-11-2026</tspan> — ﻡﺩﺓ ﺍﻝﺩﺭﺍﺱﺓ: <tspan fill="#ff7b72">0.2</tspan> ﺱﺍﻉﺓ.</text>
+
+    <!-- Line 5: Scrambled Windows path -->
+    <text x="32" y="318" class="arabic-broken" font-size="13" fill="#c9d1d9">5. ﺍﻝﻡﺱﺍﺭ: <tspan fill="#ff7b72">my-project-os\Projects\dev\Users\:C</tspan></text>
+
+    <!-- Line 6: Scrambled SQL & flipped parentheses -->
+    <text x="32" y="360" class="arabic-broken" font-size="13" fill="#c9d1d9">6. ﺍﺱﺕﺥﺩﻡ <tspan fill="#ff7b72">)... FILTER (WHERE</tspan> ﻡﻉ <tspan fill="#ff7b72">)*(COUNT</tspan> ﺡﺱﺏ ﺍﻝﻡﻁﻝﻭﺏ.</text>
+
+    <!-- Bottom Diagnostic Bar -->
+    <rect x="16" y="402" width="574" height="52" fill="#141414"/>
+    <line x1="16" y1="402" x2="590" y2="402" stroke="#262626" stroke-width="1"/>
+    <rect x="30" y="416" width="186" height="24" rx="5" fill="#2a1215" stroke="#5c2126" stroke-width="1"/>
+    <text x="41" y="432" class="ui" font-size="11" fill="#ffa198">× Reversed &amp; disconnected</text>
+    <rect x="226" y="416" width="144" height="24" rx="5" fill="#2a1215" stroke="#5c2126" stroke-width="1"/>
+    <text x="237" y="432" class="ui" font-size="11" fill="#ffa198">× Lam-Alef (\) bug</text>
+    <rect x="380" y="416" width="194" height="24" rx="5" fill="#2a1215" stroke="#5c2126" stroke-width="1"/>
+    <text x="391" y="432" class="ui" font-size="11" fill="#ffa198">× Scrambled paths &amp; SQL</text>
+  </g>
+  <!-- Left Window Outer Border -->
+  <rect x="16" y="16" width="574" height="438" rx="10" fill="none" stroke="#30363d" stroke-width="1.2"/>
+
+  <!-- =================================================================== -->
+  <!-- RIGHT PANE: After (bayan — ConPTY Arabic RTL)                       -->
+  <!-- =================================================================== -->
+  <g clip-path="url(#rightClip)">
+    <!-- Terminal body -->
+    <rect x="610" y="16" width="574" height="438" fill="#0c0c0c"/>
+    <!-- Windows 11 Terminal Title Bar -->
+    <rect x="610" y="16" width="574" height="36" fill="#1e1e1e"/>
+    <!-- Active Tab -->
+    <path d="M618 52 L618 27 Q618 22 623 22 L944 22 Q949 22 949 27 L949 52 Z" fill="#0c0c0c"/>
+    <!-- PowerShell icon badge -->
+    <rect x="628" y="30" width="16" height="13" rx="2" fill="#0e7490"/>
+    <text x="631" y="40" class="mono" font-size="9" font-weight="700" fill="#ffffff">&gt;_</text>
+    <!-- Tab Title -->
+    <text x="652" y="41" class="ui" font-size="12" font-weight="600" fill="#e6edf3">After (bayan — ConPTY Arabic RTL)</text>
+    <!-- Status badge -->
+    <rect x="960" y="27" width="60" height="19" rx="9.5" fill="#122b1e" stroke="#3fb950" stroke-width="0.9"/>
+    <circle cx="972" cy="36.5" r="3" fill="#3fb950"/>
+    <text x="981" y="40" class="ui" font-size="10" font-weight="700" fill="#7ee787">FIXED</text>
+    <!-- Windows 11 Caption Buttons -->
+    <line x1="1110" y1="35" x2="1120" y2="35" stroke="#8b949e" stroke-width="1.2"/>
+    <rect x="1135" y="30" width="9" height="9" fill="none" stroke="#8b949e" stroke-width="1.2"/>
+    <line x1="1160" y1="30" x2="1169" y2="39" stroke="#8b949e" stroke-width="1.2"/>
+    <line x1="1169" y1="30" x2="1160" y2="39" stroke="#8b949e" stroke-width="1.2"/>
+
+    <!-- Command Prompt -->
+    <text x="626" y="78" class="mono" font-size="12.5" fill="#8b949e">PS C:\dev\bayan&gt; <tspan fill="#58a6ff" font-weight="600">bayan</tspan> <tspan fill="#e6edf3">demo</tspan></text>
+    <line x1="626" y1="90" x2="1168" y2="90" stroke="#21262d" stroke-width="1"/>
+
+    <!-- Section Header (cleanly shaped) -->
+    <text x="1164" y="114" class="arabic-rtl" font-size="13" font-weight="700" fill="#58a6ff" text-anchor="end">بيان · <tspan class="mono" font-size="12.5" fill="#7ee787">bayan</tspan> — ConPTY Arabic RTL &amp; BiDi</text>
+
+    <!-- Line 1: Clean connected right-aligned Arabic + proper Lam-Alef (بلا) -->
+    <text x="1164" y="150" class="mono" font-size="13" fill="#8b949e" text-anchor="end">.1</text>
+    <text x="1142" y="150" class="arabic-rtl" font-size="13.5" fill="#e6edf3" text-anchor="end" direction="rtl">مرحباً بك، عرض اللغة العربية بلا أخطاء داخل التيرمنال.</text>
+
+    <!-- Line 2: Clean RTL Arabic + preserved LTR Daily_Progress_Log.md blue pill -->
+    <text x="1164" y="192" class="mono" font-size="13" fill="#8b949e" text-anchor="end">.2</text>
+    <text x="1142" y="192" class="arabic-rtl" font-size="13.5" fill="#e6edf3" text-anchor="end" direction="rtl">تم تحديث الملف</text>
+    <rect x="822" y="176" width="204" height="23" rx="5" fill="#173a69" stroke="#388bfd" stroke-width="1"/>
+    <text x="924" y="192" class="mono" font-size="12.5" font-weight="600" fill="#93c5fd" text-anchor="middle">Daily_Progress_Log.md</text>
+    <text x="808" y="192" class="arabic-rtl" font-size="13.5" fill="#e6edf3" text-anchor="end" direction="rtl">بنجاح.</text>
+
+    <!-- Line 3: Clean RTL Arabic + preserved LTR git status -->
+    <text x="1164" y="234" class="mono" font-size="13" fill="#8b949e" text-anchor="end">.3</text>
+    <text x="1142" y="234" class="arabic-rtl" font-size="13.5" fill="#e6edf3" text-anchor="end" direction="rtl">نفّذ</text>
+    <rect x="1004" y="218" width="96" height="22" rx="4" fill="#162b38" stroke="#2f6f8f" stroke-width="0.9"/>
+    <text x="1052" y="233.5" class="mono" font-size="12.5" fill="#7dd3fc" text-anchor="middle">git status</text>
+    <text x="990" y="234" class="arabic-rtl" font-size="13.5" fill="#e6edf3" text-anchor="end" direction="rtl">وبعدها راجع النتيجة.</text>
+
+    <!-- Line 4: Clean RTL Arabic + preserved LTR 2026-11-25 & 2.0 -->
+    <text x="1164" y="276" class="mono" font-size="13" fill="#8b949e" text-anchor="end">.4</text>
+    <text x="1142" y="276" class="arabic-rtl" font-size="13.5" fill="#e6edf3" text-anchor="end" direction="rtl">التاريخ:</text>
+    <text x="1078" y="276" class="mono" font-size="12.5" font-weight="600" fill="#fbbf24" text-anchor="end">2026-11-25</text>
+    <text x="984" y="276" class="arabic-rtl" font-size="13.5" fill="#e6edf3" text-anchor="end" direction="rtl">— مدة الدراسة:</text>
+    <text x="874" y="276" class="mono" font-size="12.5" font-weight="600" fill="#fbbf24" text-anchor="end">2.0</text>
+    <text x="836" y="276" class="arabic-rtl" font-size="13.5" fill="#e6edf3" text-anchor="end" direction="rtl">ساعة.</text>
+
+    <!-- Line 5: Clean RTL Arabic + preserved LTR Windows Path -->
+    <text x="1164" y="318" class="mono" font-size="13" fill="#8b949e" text-anchor="end">.5</text>
+    <text x="1142" y="318" class="arabic-rtl" font-size="13.5" fill="#e6edf3" text-anchor="end" direction="rtl">المسار:</text>
+    <text x="1080" y="318" class="mono" font-size="12.5" fill="#34d399" text-anchor="end">C:\Users\dev\Projects\my-project-os</text>
+
+    <!-- Line 6: Clean RTL Arabic + preserved LTR SQL FILTER (WHERE ...) & COUNT(*) -->
+    <text x="1164" y="360" class="mono" font-size="13" fill="#8b949e" text-anchor="end">.6</text>
+    <text x="1142" y="360" class="arabic-rtl" font-size="13.5" fill="#e6edf3" text-anchor="end" direction="rtl">استخدم</text>
+    <text x="1082" y="360" class="mono" font-size="12.5" fill="#d2a8ff" text-anchor="end">FILTER (WHERE ...)</text>
+    <text x="928" y="360" class="arabic-rtl" font-size="13.5" fill="#e6edf3" text-anchor="end" direction="rtl">مع</text>
+    <text x="896" y="360" class="mono" font-size="12.5" fill="#d2a8ff" text-anchor="end">COUNT(*)</text>
+    <text x="820" y="360" class="arabic-rtl" font-size="13.5" fill="#e6edf3" text-anchor="end" direction="rtl">حسب المطلوب.</text>
+
+    <!-- Bottom Feature Bar -->
+    <rect x="610" y="402" width="574" height="52" fill="#141414"/>
+    <line x1="610" y1="402" x2="1184" y2="402" stroke="#262626" stroke-width="1"/>
+    <rect x="624" y="416" width="174" height="24" rx="5" fill="#10291c" stroke="#235739" stroke-width="1"/>
+    <text x="635" y="432" class="ui" font-size="11" fill="#7ee787">✓ Contextual RTL shaping</text>
+    <rect x="808" y="416" width="166" height="24" rx="5" fill="#10291c" stroke="#235739" stroke-width="1"/>
+    <text x="819" y="432" class="ui" font-size="11" fill="#7ee787">✓ Preserved LTR tokens</text>
+    <rect x="984" y="416" width="184" height="24" rx="5" fill="#10291c" stroke="#235739" stroke-width="1"/>
+    <text x="995" y="432" class="ui" font-size="11" fill="#7ee787">✓ Ctrl+Y logical clipboard</text>
+  </g>
+  <!-- Right Window Outer Border -->
+  <rect x="610" y="16" width="574" height="438" rx="10" fill="none" stroke="#30363d" stroke-width="1.2"/>
+</svg>

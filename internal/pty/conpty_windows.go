@@ -132,6 +132,12 @@ func RunWithIO(
 
 	var attrSize uintptr
 	_, _, _ = procInitializeProcThreadAttributeList.Call(0, 1, 0, uintptr(unsafe.Pointer(&attrSize)))
+	if attrSize == 0 {
+		_, _, _ = procClosePseudoConsole.Call(hPC)
+		_ = syscall.CloseHandle(hInWrite)
+		_ = syscall.CloseHandle(hOutRead)
+		return 1, fmt.Errorf("InitializeProcThreadAttributeList: failed to query attribute buffer size")
+	}
 	attrBuf := make([]byte, attrSize)
 	if ok, _, err := procInitializeProcThreadAttributeList.Call(
 		uintptr(unsafe.Pointer(&attrBuf[0])),
@@ -249,7 +255,7 @@ func RunWithIO(
 
 	stopCh := make(chan struct{})
 	if useHostConsole && stdin != nil {
-		go forwardHostStdin(stopCh, inFile, stdout, agyDir)
+		go forwardHostStdin(stopCh, inFile, filter, agyDir)
 	} else if stdin != nil {
 		go func() {
 			_, _ = io.Copy(inFile, stdin)
@@ -324,7 +330,7 @@ func setupHostConsoleModes() func() {
 	}
 }
 
-func forwardHostStdin(stopCh <-chan struct{}, dst *os.File, stdout io.Writer, agyDir string) {
+func forwardHostStdin(stopCh <-chan struct{}, dst *os.File, filter *bidi.StreamFilter, agyDir string) {
 	hIn, _, _ := procGetStdHandle.Call(stdInputHandle)
 	isConsole := hIn != 0 && hIn != uintptr(syscall.InvalidHandle)
 
@@ -347,7 +353,7 @@ func forwardHostStdin(stopCh <-chan struct{}, dst *os.File, stdout io.Writer, ag
 		if n > 0 {
 			chunk := buf[:n]
 			if containsCtrlY(chunk) {
-				go copyLatestAssistantToClipboard(agyDir, stdout)
+				go copyLatestAssistantToClipboard(agyDir, filter)
 				chunk = stripCtrlY(chunk)
 			}
 			if len(chunk) > 0 {
@@ -371,19 +377,29 @@ func containsCtrlY(b []byte) bool {
 }
 
 func stripCtrlY(b []byte) []byte {
-	if bytes.IndexByte(b, 0x19) < 0 {
-		return nil
-	}
 	out := make([]byte, 0, len(b))
-	for _, ch := range b {
-		if ch != 0x19 {
-			out = append(out, ch)
+	i := 0
+	for i < len(b) {
+		if b[i] == 0x19 {
+			i++
+			continue
 		}
+		// Strip Windows Terminal win32-input-mode Ctrl+Y sequences (\x1b[89;...;25;1;..._)
+		// without dropping adjacent keystrokes bundled in the same read buffer.
+		if bytes.HasPrefix(b[i:], []byte("\x1b[89;")) {
+			end := bytes.IndexByte(b[i:], '_')
+			if end >= 0 && bytes.Contains(b[i:i+end+1], []byte(";25;1;")) {
+				i += end + 1
+				continue
+			}
+		}
+		out = append(out, b[i])
+		i++
 	}
 	return out
 }
 
-func copyLatestAssistantToClipboard(agyDir string, stdout io.Writer) {
+func copyLatestAssistantToClipboard(agyDir string, filter *bidi.StreamFilter) {
 	if agyDir == "" {
 		return
 	}
@@ -398,7 +414,7 @@ func copyLatestAssistantToClipboard(agyDir string, stdout io.Writer) {
 	for i := len(conv.Turns) - 1; i >= 0; i-- {
 		if conv.Turns[i].Role == "assistant" && strings.TrimSpace(conv.Turns[i].RawContent) != "" {
 			if err := term.CopyToClipboard(conv.Turns[i].RawContent); err == nil {
-				_, _ = io.WriteString(stdout, "\x1b]0;✓ bayan: Copied clean logical Markdown to Clipboard!\x07")
+				_ = filter.WriteRaw("\x1b]0;✓ bayan: Copied clean logical Markdown to Clipboard!\x07")
 			}
 			return
 		}

@@ -3,6 +3,7 @@ package bidi
 import (
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // Options controls terminal width, ANSI colors, RTL alignment, and raw toggle.
@@ -61,22 +62,52 @@ func RuneWidth(r rune) int {
 	return 1
 }
 
-// VisibleWidth computes monospace cell width ignoring ANSI CSI escape sequences.
+// VisibleWidth computes monospace cell width ignoring ANSI CSI and OSC escape sequences.
 func VisibleWidth(s string) int {
 	w := 0
-	inEsc := false
-	for _, r := range s {
-		if inEsc {
-			if (r >= 'A' && r <= 'Z') || (r >= 'a' && r <= 'z') {
-				inEsc = false
+	i := 0
+	n := len(s)
+	for i < n {
+		if s[i] == '\x1b' {
+			if i+1 >= n {
+				break
 			}
-			continue
+			switch s[i+1] {
+			case '[':
+				// CSI sequence: \x1b[ ... final byte in 0x40..0x7E
+				j := i + 2
+				for j < n && !(s[j] >= 0x40 && s[j] <= 0x7E) {
+					j++
+				}
+				if j < n {
+					j++
+				}
+				i = j
+				continue
+			case ']':
+				// OSC sequence: \x1b] ... terminated by BEL (\x07) or ST (\x1b\\)
+				j := i + 2
+				for j < n {
+					if s[j] == '\x07' {
+						j++
+						break
+					}
+					if s[j] == '\x1b' && j+1 < n && s[j+1] == '\\' {
+						j += 2
+						break
+					}
+					j++
+				}
+				i = j
+				continue
+			default:
+				i += 2
+				continue
+			}
 		}
-		if r == '\x1b' {
-			inEsc = true
-			continue
-		}
+		r, size := utf8.DecodeRuneInString(s[i:])
 		w += RuneWidth(r)
+		i += size
 	}
 	return w
 }

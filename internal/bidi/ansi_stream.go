@@ -717,6 +717,15 @@ func (f *StreamFilter) SetWidth(width int) {
 	f.mu.Unlock()
 }
 
+// WriteRaw writes raw bytes (such as OSC 0 window-title updates) directly to the
+// underlying writer while holding the filter mutex to prevent concurrent write races.
+func (f *StreamFilter) WriteRaw(s string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	_, err := io.WriteString(f.out, s)
+	return err
+}
+
 // Write processes an incoming chunk from the ConPTY output pipe.
 func (f *StreamFilter) Write(p []byte) (int, error) {
 	f.mu.Lock()
@@ -738,7 +747,17 @@ func (f *StreamFilter) Write(p []byte) (int, error) {
 		if _, err := io.WriteString(f.out, transformed+eol); err != nil {
 			return len(p), err
 		}
-		f.buf = f.buf[idx+1:]
+		rem := len(f.buf) - (idx + 1)
+		if rem == 0 {
+			if cap(f.buf) > 64*1024 {
+				f.buf = nil
+			} else {
+				f.buf = f.buf[:0]
+			}
+		} else {
+			copy(f.buf, f.buf[idx+1:])
+			f.buf = f.buf[:rem]
+		}
 	}
 
 	return len(p), nil

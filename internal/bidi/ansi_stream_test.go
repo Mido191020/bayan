@@ -45,9 +45,9 @@ func TestTransformANSILineConPTYCaptured(t *testing.T) {
 	})
 
 	t.Run("osc8_hyperlink_preserved", func(t *testing.T) {
-		raw := "راجع \x1b]8;;file:///C:/dev/bayan/README.md\x07README.md\x1b]8;;\x07 الآن."
+		raw := "راجع \x1b]8;;file:///C:/Projects/bayan/README.md\x07README.md\x1b]8;;\x07 الآن."
 		got := TransformANSILine(raw, 80)
-		if !strings.Contains(got, "\x1b]8;;file:///C:/dev/bayan/README.md\x07README.md\x1b]8;;\x07") {
+		if !strings.Contains(got, "\x1b]8;;file:///C:/Projects/bayan/README.md\x07README.md\x1b]8;;\x07") {
 			t.Fatalf("expected OSC 8 hyperlink preserved intact, got: %q", got)
 		}
 		if !strings.Contains(got, ShapeArabicVisual("راجع")) {
@@ -112,5 +112,31 @@ func TestStreamFilterByteByByteChunking(t *testing.T) {
 	}
 	if !strings.HasSuffix(byteBuf.String(), "> prompt") {
 		t.Fatalf("expected trailing interactive prompt preserved, got: %q", byteBuf.String())
+	}
+}
+
+func TestTransformANSILineOSC8RightAlignment(t *testing.T) {
+	raw := "افتح \x1b]8;;https://example.com/very/long/url/path\x07الموقع\x1b]8;;\x07 الآن"
+	const width = 40
+	got := TransformANSILine(raw, width)
+	if vis := VisibleWidth(got); vis != width {
+		t.Fatalf("expected right-aligned OSC 8 line visible width %d, got %d (raw=%q)", width, vis, got)
+	}
+}
+
+func TestStreamFilterBufferCompaction(t *testing.T) {
+	var out bytes.Buffer
+	f := NewStreamFilter(80, &out)
+	line := []byte("• تم تحديث الملف بنجاح.\n")
+	for i := 0; i < 500; i++ {
+		if _, err := f.Write(line); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(f.buf) != 0 {
+		t.Fatalf("expected empty residual buffer after newline-terminated writes, got len=%d", len(f.buf))
+	}
+	if cap(f.buf) > 4096 {
+		t.Fatalf("expected compacted buffer capacity <= 4096, got cap=%d", cap(f.buf))
 	}
 }

@@ -42,3 +42,33 @@ func TestConPTYArabicAndColoredPillEndToEnd(t *testing.T) {
 		t.Fatalf("expected ANSI blue background color preserved in ConPTY output, got:\n%q", out)
 	}
 }
+
+func TestContainsAndStripCtrlY(t *testing.T) {
+	cases := []struct {
+		name     string
+		input    string
+		wantHit  bool
+		wantLeft string
+	}{
+		{"plain_text", "hello", false, "hello"},
+		{"raw_ctrl_y_only", "\x19", true, ""},
+		{"raw_ctrl_y_bundled", "abc\x19def", true, "abcdef"},
+		{"win32_input_ctrl_y_only", "\x1b[89;21;25;1;8;1_", true, ""},
+		{"win32_input_ctrl_y_bundled", "abc\x1b[89;21;25;1;8;1_def", true, "abcdef"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			gotHit := containsCtrlY([]byte(tc.input))
+			if gotHit != tc.wantHit {
+				t.Fatalf("containsCtrlY(%q) = %v, want %v", tc.input, gotHit, tc.wantHit)
+			}
+			if gotHit {
+				gotLeft := string(stripCtrlY([]byte(tc.input)))
+				if gotLeft != tc.wantLeft {
+					t.Fatalf("stripCtrlY(%q) = %q, want %q", tc.input, gotLeft, tc.wantLeft)
+				}
+			}
+		})
+	}
+}

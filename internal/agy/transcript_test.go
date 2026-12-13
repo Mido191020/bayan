@@ -128,3 +128,18 @@ func TestPathTraversalRejected(t *testing.T) {
 		t.Fatalf("expected invalid conversation IDs to be rejected")
 	}
 }
+
+func TestTruncateRunesEdgeCases(t *testing.T) {
+	if s, trunc := truncateRunes("مرحبا", 0); s != "" || !trunc {
+		t.Fatalf("truncateRunes(max=0) = (%q, %v), want (\"\", true)", s, trunc)
+	}
+	if s, trunc := truncateRunes("مرحبا", -5); s != "" || !trunc {
+		t.Fatalf("truncateRunes(max=-5) = (%q, %v), want (\"\", true)", s, trunc)
+	}
+	if s, trunc := truncateRunes("", 0); s != "" || trunc {
+		t.Fatalf("truncateRunes(\"\", 0) = (%q, %v), want (\"\", false)", s, trunc)
+	}
+	if s, trunc := truncateRunes("مرحبا", 3); !trunc || s != "مرح\n... [truncated]" {
+		t.Fatalf("truncateRunes(\"مرحبا\", 3) = (%q, %v)", s, trunc)
+	}
+}

@@ -9,8 +9,27 @@ permissions:
   contents: write
 
 jobs:
+  test-windows:
+    name: Verify Windows ConPTY Tests
+    runs-on: windows-latest
+    env:
+      CGO_ENABLED: "0"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Run Windows tests
+        run: |
+          go vet ./...
+          go test -v -count=1 ./...
+
   release:
     name: Build & Publish Release
+    needs: test-windows
     runs-on: ubuntu-latest
 
     env:
@@ -56,7 +75,7 @@ jobs:
 
             STAGE="dist/bayan_${TAG}_${GOOS}_${GOARCH}"
             mkdir -p "$STAGE"
-            GOOS="$GOOS" GOARCH="$GOARCH" go build -trimpath -ldflags="-s -w" -o "${STAGE}/bayan${EXT}" ./cmd/bayan
+            GOOS="$GOOS" GOARCH="$GOARCH" go build -trimpath -ldflags="-s -w -X main.version=${TAG}" -o "${STAGE}/bayan${EXT}" ./cmd/bayan
             cp LICENSE README.md CHANGELOG.md "$STAGE/"
 
             if [ "$GOOS" = "windows" ]; then

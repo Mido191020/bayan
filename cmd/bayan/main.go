@@ -18,7 +18,7 @@ import (
 	"github.com/Mido191020/bayan/internal/tui"
 )
 
-const version = "v0.3.0"
+var version = "v0.3.0"
 
 func main() {
 	term.InitConsole()
@@ -83,7 +83,7 @@ Usage:
   bayan [watch flags]              Launch interactive live split-pane TUI (default)
   <cmd> | bayan [--width N]        Pipe PowerShell output through BiDi & Arabic shaper
   bayan last [flags]               Print latest AGY turn(s) cleanly in PowerShell
-  bayan render [file|-] [flags]    Render a Markdown/text file or stdin with BiDi
+  bayan render [flags] [file|-]    Render a Markdown/text file or stdin with BiDi
   bayan demo [--width N]           Run the 6 mixed Arabic/SQL/Windows-path test cases
   bayan init pwsh                  Print PowerShell $PROFILE setup snippet
   bayan --version                  Print version and exit

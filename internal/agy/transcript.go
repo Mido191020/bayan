@@ -287,6 +287,9 @@ func summarizeToolCalls(raw []rawToolCall) []ToolCallSummary {
 
 func truncateRunes(s string, max int) (string, bool) {
 	runes := []rune(s)
+	if max <= 0 {
+		return "", len(runes) > 0
+	}
 	if len(runes) <= max {
 		return s, false
 	}

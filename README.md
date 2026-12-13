@@ -28,9 +28,9 @@ Modern terminal emulators—especially Windows Terminal's `AtlasEngine`—lay ou
 
 ## Demo
 
-<!-- TODO: Add before/after terminal screenshot or asciinema/GIF demo showing `bayan agy` and `bayan demo` in Windows Terminal -->
+![bayan before and after Arabic RTL rendering in Windows Terminal](./docs/demo-before-after.svg)
 
-> *Preview coming soon — run `bayan demo` locally to see all 6 mixed Arabic/SQL/Windows-path test cases rendered live in your terminal.*
+> *Run `bayan demo` locally to see all 6 mixed Arabic/SQL/Windows-path test cases rendered live in your terminal.*
 
 ---
 
@@ -158,10 +158,10 @@ internal/agy/       Conversation discovery and JSONL transcript parser
 
 ### Roadmap
 
-- [ ] Pre-built cross-platform binaries via GitHub Releases (`windows/amd64`, `windows/arm64`, `linux/amd64`, `darwin/arm64`).
+- [x] Pre-built cross-platform binaries via GitHub Releases (`windows/amd64`, `windows/arm64`, `linux/amd64`, `linux/arm64`, `darwin/amd64`, `darwin/arm64`) with SHA-256 checksums.
+- [x] Before/after terminal comparison visual in `README.md`.
 - [ ] Optional `bayan init` snippets for additional shells (bash/zsh) and POSIX PTY wrapping.
 - [ ] Expanded Arabic/Persian shaping edge cases and automated ConPTY regression corpus.
-- [ ] Before/after terminal recording and visual documentation.
 
 ---
 
@@ -185,7 +185,7 @@ The test suite verifies real Windows `ConPTY` child execution, captured Windows 
 
 ## Contributing, Security & License
 
-Contributions, bug reports, and edge-case Arabic/BiDi test strings are welcome! Please read [CONTRIBUTING.md](./CONTRIBUTING.md) before opening a pull request, review [SECURITY.md](./SECURITY.md) for our security posture and vulnerability reporting policy, and see [CHANGELOG.md](./CHANGELOG.md) for release history.
+Contributions, bug reports, and edge-case Arabic/BiDi test strings are welcome! Please read [CONTRIBUTING.md](./CONTRIBUTING.md) and our [Code of Conduct](./CODE_OF_CONDUCT.md) before opening a pull request, review [SECURITY.md](./SECURITY.md) for our security posture and vulnerability reporting policy, and see [CHANGELOG.md](./CHANGELOG.md) for release history.
 
 Distributed under the **MIT License**. See [LICENSE](./LICENSE).
 
