@@ -16,10 +16,30 @@ func IsArabicRune(r rune) bool {
 		(r >= 0xFE70 && r <= 0xFEFF)
 }
 
+// IsHebrewRune reports whether r belongs to the Unicode Hebrew block (U+0590–U+05FF).
+func IsHebrewRune(r rune) bool {
+	return r >= 0x0590 && r <= 0x05FF
+}
+
+// IsRTLRune reports whether r belongs to an RTL script supported by bayan (Arabic or Hebrew).
+func IsRTLRune(r rune) bool {
+	return IsArabicRune(r) || IsHebrewRune(r)
+}
+
 // ContainsArabic reports whether s contains at least one Arabic rune.
 func ContainsArabic(s string) bool {
 	for _, r := range s {
 		if IsArabicRune(r) {
+			return true
+		}
+	}
+	return false
+}
+
+// ContainsRTL reports whether s contains at least one Arabic or Hebrew rune.
+func ContainsRTL(s string) bool {
+	for _, r := range s {
+		if IsRTLRune(r) {
 			return true
 		}
 	}
@@ -53,7 +73,7 @@ func ClassifyDirection(raw string) string {
 	firstStrongArabic := false
 
 	for _, r := range stripped {
-		if IsArabicRune(r) {
+		if IsRTLRune(r) {
 			arCount++
 			if !firstStrongSet {
 				firstStrongSet = true
@@ -93,10 +113,15 @@ var techTokenPatterns = []tokenPattern{
 		re:        regexp.MustCompile(`[A-Za-z]:\\[^\s<>()"'` + "`" + `]+`),
 		trimPunct: true,
 	},
-	// 3. Home/relative Unix paths: ~/Projects/my-project-os/Daily_Progress_Log.md
+	// 3. Home/relative/absolute Unix paths: ~/Projects/..., ./foo, /usr/local/bin/bayan
 	{
 		re:        regexp.MustCompile(`(?:~|\.\.?)/[^\s<>()"'` + "`" + `]+`),
 		trimPunct: true,
+	},
+	{
+		re:         regexp.MustCompile(`(?:^|\s)(/[A-Za-z0-9._-]+(?:/[^\s<>()"'` + "`" + `]+)+)`),
+		skipPrefix: true,
+		trimPunct:  true,
 	},
 	// 4. SQL / function calls with parentheses: FILTER (WHERE ...), COUNT(*), SUM(b.slots)
 	{

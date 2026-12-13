@@ -305,7 +305,7 @@ func (f *StreamFilter) FlushPartial(force bool) error {
 		f.buf = f.buf[:0]
 		return err
 	}
-	transformed := TransformANSILine(string(f.buf), f.width)
+	transformed := TransformStructuredLine(string(f.buf), f.width)
 	_, err := io.WriteString(f.out, transformed)
 	f.buf = f.buf[:0]
 	return err
@@ -797,7 +797,7 @@ func (f *StreamFilter) commitProseLine(crlf bool) error {
 		if isPureASCII(f.buf) || !mayContainRTL(f.buf) {
 			f.outBuf = append(f.outBuf, f.buf...)
 		} else {
-			transformed := TransformANSILine(string(f.buf), f.width)
+			transformed := TransformStructuredLine(string(f.buf), f.width)
 			f.outBuf = append(f.outBuf, transformed...)
 		}
 		f.buf = f.buf[:0]
@@ -837,7 +837,7 @@ func (f *StreamFilter) commitCleanSyncProbe(esu []byte) error {
 			if isPureASCII(line) || !mayContainRTL(line) {
 				f.outBuf = append(f.outBuf, line...)
 			} else {
-				f.outBuf = append(f.outBuf, TransformANSILine(string(line), f.width)...)
+				f.outBuf = append(f.outBuf, TransformStructuredLine(string(line), f.width)...)
 			}
 		}
 		if crlf {

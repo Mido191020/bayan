@@ -34,11 +34,13 @@ const (
 )
 
 type lineToken struct {
-	kind  segKind
-	text  string
-	style spanStyle
-	width int
-	level int
+	kind    segKind
+	text    string
+	style   spanStyle
+	rawSGR  string
+	rawOSC8 string
+	width   int
+	level   int
 }
 
 // RuneWidth returns the monospace terminal cell width of r.
@@ -144,10 +146,17 @@ func LayoutLines(raw string, baseDir string, availWidth int, opts Options) []str
 func tokenizeInline(raw string, inheritedStyle spanStyle) []lineToken {
 	var out []lineToken
 	var plain strings.Builder
+	curSGR := ""
+	curOSC8 := ""
 
 	flushPlain := func() {
 		if plain.Len() > 0 {
-			out = append(out, tokenizePlainWithTechLock(plain.String(), inheritedStyle)...)
+			toks := tokenizePlainWithTechLock(plain.String(), inheritedStyle)
+			for i := range toks {
+				toks[i].rawSGR = curSGR
+				toks[i].rawOSC8 = curOSC8
+			}
+			out = append(out, toks...)
 			plain.Reset()
 		}
 	}
@@ -156,6 +165,63 @@ func tokenizeInline(raw string, inheritedStyle spanStyle) []lineToken {
 	n := len(raw)
 
 	for i < n {
+		// 0. Raw ANSI CSI/OSC sequences (EXP-011): preserve instead of mangling.
+		if raw[i] == '\x1b' {
+			flushPlain()
+			if i+1 < n && raw[i+1] == '[' {
+				j := i + 2
+				for j < n && !(raw[j] >= 0x40 && raw[j] <= 0x7E) {
+					j++
+				}
+				if j < n {
+					final := raw[j]
+					seq := raw[i : j+1]
+					params := raw[i+2 : j]
+					i = j + 1
+					if final == 'm' {
+						if params == "" || params == "0" {
+							curSGR = ""
+						} else {
+							curSGR += seq
+						}
+					}
+					continue
+				}
+			} else if i+1 < n && raw[i+1] == ']' {
+				j := i + 2
+				termEnd := -1
+				for j < n {
+					if raw[j] == '\x07' {
+						termEnd = j + 1
+						break
+					}
+					if raw[j] == '\x1b' && j+1 < n && raw[j+1] == '\\' {
+						termEnd = j + 2
+						break
+					}
+					j++
+				}
+				if termEnd > 0 {
+					seq := raw[i:termEnd]
+					i = termEnd
+					if strings.HasPrefix(seq, "\x1b]8;") {
+						body := strings.TrimPrefix(seq, "\x1b]8;")
+						body = strings.TrimSuffix(body, "\x07")
+						body = strings.TrimSuffix(body, "\x1b\\")
+						parts := strings.SplitN(body, ";", 2)
+						if len(parts) == 2 && parts[1] == "" {
+							curOSC8 = ""
+						} else {
+							curOSC8 = seq
+						}
+					}
+					continue
+				}
+			}
+			i++
+			continue
+		}
+
 		// 1. Inline code span (`...` or ``...``)
 		if raw[i] == '`' {
 			tickCount := 0
@@ -254,9 +320,9 @@ func splitPlainRun(s string, style spanStyle) []lineToken {
 			out = append(out, newToken(segSpace, " ", style))
 			i = j
 
-		case IsArabicRune(r) || IsArabicCombining(r):
+		case IsRTLRune(r) || isCombiningForL3(r) || r == 0x200C || r == 0x200D:
 			j := i + 1
-			for j < n && (IsArabicRune(runes[j]) || IsArabicCombining(runes[j])) {
+			for j < n && (IsRTLRune(runes[j]) || isCombiningForL3(runes[j]) || runes[j] == 0x200C || runes[j] == 0x200D) {
 				j++
 			}
 			out = append(out, newToken(segRTL, string(runes[i:j]), style))
@@ -515,7 +581,11 @@ func reorderAndRenderLine(src []lineToken, baseDir string, color bool) string {
 		if tokens[idx].level%2 == 1 {
 			switch tokens[idx].kind {
 			case segRTL:
-				tokens[idx].text = ShapeArabicVisual(tokens[idx].text)
+				if ContainsArabic(tokens[idx].text) {
+					tokens[idx].text = ShapeArabicVisual(tokens[idx].text)
+				} else {
+					tokens[idx].text = reverseHebrewVisual(tokens[idx].text)
+				}
 			case segNeutral:
 				var sb strings.Builder
 				for _, r := range tokens[idx].text {
@@ -623,9 +693,60 @@ func reverseSlice(s []lineToken) {
 	}
 }
 
+func reverseHebrewVisual(s string) string {
+	type cluster struct {
+		base  rune
+		marks []rune
+	}
+	var clusters []cluster
+	for _, r := range s {
+		if r == 0x200C || r == 0x200D {
+			continue
+		}
+		if isCombiningForL3(r) {
+			if len(clusters) > 0 {
+				clusters[len(clusters)-1].marks = append(clusters[len(clusters)-1].marks, r)
+			}
+			continue
+		}
+		clusters = append(clusters, cluster{base: MirrorBracketRune(r)})
+	}
+	var b strings.Builder
+	b.Grow(len(s))
+	for i := len(clusters) - 1; i >= 0; i-- {
+		b.WriteRune(clusters[i].base)
+		for _, m := range clusters[i].marks {
+			b.WriteRune(m)
+		}
+	}
+	return b.String()
+}
+
 func renderTokensPlain(tokens []lineToken, color bool) string {
 	var b strings.Builder
+	curSGR := ""
+	curOSC8 := ""
+
 	for _, t := range tokens {
+		if t.rawOSC8 != curOSC8 {
+			if curOSC8 != "" {
+				b.WriteString(osc8CloseSeq(curOSC8))
+			}
+			if t.rawOSC8 != "" {
+				b.WriteString(t.rawOSC8)
+			}
+			curOSC8 = t.rawOSC8
+		}
+		if t.rawSGR != curSGR {
+			if curSGR != "" {
+				b.WriteString("\x1b[0m")
+			}
+			if t.rawSGR != "" {
+				b.WriteString(t.rawSGR)
+			}
+			curSGR = t.rawSGR
+		}
+
 		if !color || t.style == styleNone {
 			b.WriteString(t.text)
 			continue
@@ -651,6 +772,15 @@ func renderTokensPlain(tokens []lineToken, color bool) string {
 		b.WriteByte('m')
 		b.WriteString(t.text)
 		b.WriteString("\x1b[0m")
+		if curSGR != "" {
+			b.WriteString(curSGR)
+		}
+	}
+	if curSGR != "" {
+		b.WriteString("\x1b[0m")
+	}
+	if curOSC8 != "" {
+		b.WriteString(osc8CloseSeq(curOSC8))
 	}
 	return b.String()
 }
