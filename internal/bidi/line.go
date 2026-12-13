@@ -88,19 +88,11 @@ func VisibleWidth(s string) int {
 				continue
 			case ']':
 				// OSC sequence: \x1b] ... terminated by BEL (\x07) or ST (\x1b\\)
-				j := i + 2
-				for j < n {
-					if s[j] == '\x07' {
-						j++
-						break
-					}
-					if s[j] == '\x1b' && j+1 < n && s[j+1] == '\\' {
-						j += 2
-						break
-					}
-					j++
+				if termEnd := findOSCTermEnd(s, i+2); termEnd > 0 {
+					i = termEnd
+				} else {
+					i = n
 				}
-				i = j
 				continue
 			default:
 				i += 2
@@ -176,20 +168,7 @@ func stripUnsafeANSI(raw string) string {
 				continue
 			}
 		} else if i+1 < n && raw[i+1] == ']' {
-			j := i + 2
-			termEnd := -1
-			for j < n {
-				if raw[j] == '\x07' {
-					termEnd = j + 1
-					break
-				}
-				if raw[j] == '\x1b' && j+1 < n && raw[j+1] == '\\' {
-					termEnd = j + 2
-					break
-				}
-				j++
-			}
-			if termEnd > 0 {
+			if termEnd := findOSCTermEnd(raw, i+2); termEnd > 0 {
 				seq := raw[i:termEnd]
 				if strings.HasPrefix(seq, "\x1b]8;") {
 					sb.WriteString(seq)
@@ -380,9 +359,9 @@ func splitPlainRun(s string, style spanStyle) []lineToken {
 			out = append(out, newToken(segSpace, " ", style))
 			i = j
 
-		case IsRTLRune(r) || isCombiningForL3(r) || r == 0x200C || r == 0x200D:
+		case isRTLClusterRune(r):
 			j := i + 1
-			for j < n && (IsRTLRune(runes[j]) || isCombiningForL3(runes[j]) || runes[j] == 0x200C || runes[j] == 0x200D) {
+			for j < n && isRTLClusterRune(runes[j]) {
 				j++
 			}
 			out = append(out, newToken(segRTL, string(runes[i:j]), style))
@@ -409,16 +388,12 @@ func isLTRWordStart(r rune) bool {
 }
 
 func isLTRWordCont(runes []rune, idx int) bool {
-	r := runes[idx]
-	if unicode.In(r, unicode.Latin) || unicode.IsDigit(r) || r == '_' {
-		return true
+	var next rune
+	hasNext := idx+1 < len(runes)
+	if hasNext {
+		next = runes[idx+1]
 	}
-	// Keep internal -, ., / inside technical identifiers like my-project-os or Day-34
-	if (r == '-' || r == '.' || r == '/') && idx+1 < len(runes) {
-		next := runes[idx+1]
-		return unicode.In(next, unicode.Latin) || unicode.IsDigit(next)
-	}
-	return false
+	return isLTRContPair(runes[idx], next, hasNext)
 }
 
 func newToken(kind segKind, text string, style spanStyle) lineToken {
@@ -681,70 +656,21 @@ func isSameStrongDir(lvlA, lvlB int) bool {
 }
 
 func resolveBracketPairs(tokens []lineToken, baseLevel int) {
-	type pairEntry struct {
-		idx   int
-		close string
-	}
-	var stack []pairEntry
-
-	for i, tok := range tokens {
-		if tok.kind != segNeutral {
-			continue
-		}
-		switch tok.text {
-		case "(":
-			stack = append(stack, pairEntry{idx: i, close: ")"})
-		case "[":
-			stack = append(stack, pairEntry{idx: i, close: "]"})
-		case "{":
-			stack = append(stack, pairEntry{idx: i, close: "}"})
-		case "«":
-			stack = append(stack, pairEntry{idx: i, close: "»"})
-		case ")", "]", "}", "»":
-			match := -1
-			for s := len(stack) - 1; s >= 0; s-- {
-				if stack[s].close == tok.text {
-					match = s
-					break
-				}
+	resolveBracketPairsGeneric(
+		len(tokens),
+		func(i int) (rune, bool) {
+			if tokens[i].kind != segNeutral {
+				return 0, false
 			}
-			if match < 0 {
-				continue
+			for _, r := range tokens[i].text {
+				return r, true
 			}
-			openIdx := stack[match].idx
-			stack = stack[:match]
-
-			hasBaseStrong := false
-			hasOppStrong := false
-			for k := openIdx + 1; k < i; k++ {
-				if tokens[k].level < 0 {
-					continue
-				}
-				if (tokens[k].level % 2) == (baseLevel % 2) {
-					hasBaseStrong = true
-				} else {
-					hasOppStrong = true
-				}
-			}
-
-			resolved := baseLevel
-			if !hasBaseStrong && hasOppStrong {
-				// Check nearest preceding strong character before openIdx.
-				ctx := baseLevel
-				for k := openIdx - 1; k >= 0; k-- {
-					if tokens[k].level >= 0 {
-						ctx = tokens[k].level
-						break
-					}
-				}
-				if (ctx % 2) != (baseLevel % 2) {
-					resolved = ctx
-				}
-			}
-			tokens[openIdx].level = resolved
-			tokens[i].level = resolved
-		}
-	}
+			return 0, false
+		},
+		func(i int) int { return tokens[i].level },
+		func(i, lvl int) { tokens[i].level = lvl },
+		baseLevel,
+	)
 }
 
 func reverseSlice(s []lineToken) {

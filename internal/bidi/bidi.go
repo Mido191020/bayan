@@ -237,3 +237,109 @@ func trimTrailingSentencePunct(s string, start, end int) int {
 	}
 	return end
 }
+
+func isRTLClusterRune(r rune) bool {
+	return IsRTLRune(r) || isCombiningForL3(r) || r == 0x200C || r == 0x200D
+}
+
+func isLTRContPair(r, next rune, hasNext bool) bool {
+	if unicode.In(r, unicode.Latin) || unicode.IsDigit(r) || r == '_' {
+		return true
+	}
+	// Keep internal -, ., / inside technical identifiers like my-project-os or Day-34.
+	if (r == '-' || r == '.' || r == '/') && hasNext {
+		return unicode.In(next, unicode.Latin) || unicode.IsDigit(next)
+	}
+	return false
+}
+
+// findOSCTermEnd scans from contentStart (right after "\x1b]") and returns the index
+// immediately after BEL (\x07) or ST (\x1b\\), or -1 if unterminated.
+func findOSCTermEnd(s string, contentStart int) int {
+	n := len(s)
+	for j := contentStart; j < n; j++ {
+		if s[j] == '\x07' {
+			return j + 1
+		}
+		if s[j] == '\x1b' && j+1 < n && s[j+1] == '\\' {
+			return j + 2
+		}
+	}
+	return -1
+}
+
+// resolveBracketPairsGeneric implements UAX #9 N0 bracket-pair level resolution
+// across any token slice exposed via getBracket / getLevel / setLevel callbacks.
+func resolveBracketPairsGeneric(
+	n int,
+	getBracket func(int) (rune, bool),
+	getLevel func(int) int,
+	setLevel func(int, int),
+	baseLevel int,
+) {
+	type pairEntry struct {
+		idx   int
+		close rune
+	}
+	var stack []pairEntry
+
+	for i := 0; i < n; i++ {
+		r, ok := getBracket(i)
+		if !ok {
+			continue
+		}
+		switch r {
+		case '(':
+			stack = append(stack, pairEntry{idx: i, close: ')'})
+		case '[':
+			stack = append(stack, pairEntry{idx: i, close: ']'})
+		case '{':
+			stack = append(stack, pairEntry{idx: i, close: '}'})
+		case '«':
+			stack = append(stack, pairEntry{idx: i, close: '»'})
+		case ')', ']', '}', '»':
+			match := -1
+			for s := len(stack) - 1; s >= 0; s-- {
+				if stack[s].close == r {
+					match = s
+					break
+				}
+			}
+			if match < 0 {
+				continue
+			}
+			openIdx := stack[match].idx
+			stack = stack[:match]
+
+			hasBaseStrong := false
+			hasOppStrong := false
+			for k := openIdx + 1; k < i; k++ {
+				lvl := getLevel(k)
+				if lvl < 0 {
+					continue
+				}
+				if (lvl % 2) == (baseLevel % 2) {
+					hasBaseStrong = true
+				} else {
+					hasOppStrong = true
+				}
+			}
+
+			resolved := baseLevel
+			if !hasBaseStrong && hasOppStrong {
+				ctx := baseLevel
+				for k := openIdx - 1; k >= 0; k-- {
+					if lvl := getLevel(k); lvl >= 0 {
+						ctx = lvl
+						break
+					}
+				}
+				if (ctx % 2) != (baseLevel % 2) {
+					resolved = ctx
+				}
+			}
+			setLevel(openIdx, resolved)
+			setLevel(i, resolved)
+		}
+	}
+}

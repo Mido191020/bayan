@@ -159,8 +159,8 @@ bayan run --accessible cmd                # Raw logical passthrough for screen r
 | **`bayan render` / `last` / pipes** | **Full Guarantee** | Logical-wrap-before-reorder (`Analyze -> Shape -> Wrap -> Reorder`), token-level BiDi with paired bracket mirroring (`uax9.go` conformance module included), Arabic/Persian/Urdu Forms-A/B + `Lam-Alef` + `ZWNJ` + Hebrew pure BiDi, and SGR/OSC 8 preservation. | `bayan` owns the full logical buffer and target column width. |
 | **`bayan run` / `bayan agy` (Main-Buffer Prose)** | **Scoped Guarantee** | 3-mode VT500 `StreamFilter` shapes append-only prose, isolates tables/`git diff`/trees/progress bars, flushes `DSR`/`DA` queries immediately, and caps lines at `64 KiB` (SWAR `0`-alloc ASCII fast path). | Applies to line-oriented main-buffer output, not 2D cursor-addressed grids. |
 | **`bayan run` (Alt-Screen & Inline-Redraw TUIs)** | **Fail-Safe Guarantee** | Auto-bypasses raw on `?1049h`/`?1047h`/`?47h`, `?2026h` inline-redraw (`CUU`/`ED`), and `25ms` bare-CR progress bars; binds Win32 children to a `KILL_ON_JOB_CLOSE` Job Object. | Refuses to rewrite 2D TUI frames so `vim`, `Claude Code`, `Codex`, and `Gemini CLI` never corrupt scrollback. |
-| **Full-Screen 2D TUIs & Shell Editors (`vim`, `PSReadLine`)** | **Explicit Non-Goal** | Bypassed untouched (`PSReadLine` cursor math and 2D TUIs require native terminal BiDi). | Owned by `PowerShell/PSReadLine#5166` and host terminal renderers. |
-| **Mouse Drag-Selection on Non-BiDi Terminals** | **Explicit Non-Goal** | Terminal mouse drag selects visual Presentation Forms. Use **`Ctrl+Y`** (layout-independent `VK_Y` / Kitty `CSI u`), `c`/`1`–`9`, or `bayan last --copy` for sanitized Layer-0 logical Unicode. | Native logical selection requires terminal-side BiDi (`microsoft/terminal#538`). |
+| **Full-Screen 2D TUIs & Shell Editors (`vim`, `PSReadLine`)** | **Explicit Non-Goal** | Bypassed untouched (`PSReadLine` cursor math and 2D TUIs require native terminal BiDi; `bayan` stays Option E rather than maintaining a `dosu-core`-style Shadow Grid or an `EasyTer`-style standalone PySide6 GUI). | Owned by [`PowerShell/PSReadLine#5166`](https://github.com/PowerShell/PSReadLine/issues/5166) and host terminal renderers. |
+| **Mouse Drag-Selection on Non-BiDi Terminals** | **Explicit Non-Goal** | Terminal mouse drag selects visual Presentation Forms. Use **`Ctrl+Y`** (layout-independent `VK_Y` / Kitty `CSI u`), `c`/`1`–`9`, or `bayan last --copy` for sanitized Layer-0 logical Unicode. | Native logical selection requires terminal-side BiDi ([`microsoft/terminal#538`](https://github.com/microsoft/terminal/issues/538), `#20302`). |
 | **Urdu Nastaliq & Syriac** | **Explicit Non-Goal** | Out of scope for fixed-cell monospace VT100 grids; `bayan` targets Naskh Arabic, Persian, Urdu, and Hebrew. | Incompatible with fixed-height monospace cells. |
 
 ---
@@ -253,6 +253,11 @@ The test suite (pure Go 1.24 stdlib, `CGO_ENABLED=0`, zero external dependencies
 - **Live Windows ConPTY Execution (`internal/pty/conpty_windows_test.go`, `internal/pty/stress_conpty_windows_test.go`):** Real `CreatePseudoConsole` + Win32 Job Object batch runs streaming mixed Arabic/Persian/Hebrew, Windows paths, SQL, `git diff`, trees, and progress bars through `pwsh` and `python`.
 - **Isolated 2D VT Cell-Grid Oracle (`test/vtharness`):** Nested Go module (`charmbracelet/x/vt`) verifying 2D terminal cell placement without adding dependencies to root `go.mod`.
 - **4 Go Fuzz Targets (`internal/bidi/bidi_fuzz_test.go`):** Native `go test -fuzz` targets for `TransformANSILine`, `StreamFilter`, `RenderTerminalMarkdown`, and `ShapeArabicVisual`.
+- **Verification Matrix & Build vs. Runtime Separation ([`docs/VERIFICATION_MATRIX.md`](./docs/VERIFICATION_MATRIX.md)):**
+  - **Runtime-verified on `windows-latest`:** `internal/pty` (`CreatePseudoConsole` + Job Objects), `internal/term` (`console_windows.go` / `CF_UNICODETEXT`), `internal/doctor` (`runtime_windows.go`), plus all pure-Go suites.
+  - **Runtime-verified on `ubuntu-latest` / `macos-latest`:** Pure-Go packages (`internal/bidi`, `internal/agy`, `internal/sanitize`, `internal/termcap`, `internal/tui`, `test/vtharness`) and non-Windows stub tests (`conpty_other_test.go`, `console_other_test.go`).
+  - **Build-only (`CGO_ENABLED=0` cross-compile):** `windows/arm64`, `windows/386`, `linux/arm64`, `darwin/amd64`, `darwin/arm64` (compilation verified, not runtime-executed in CI).
+  - Run `pwsh -File scripts/manual_matrix_check.ps1` for a 30-second real-terminal/font/keyboard calibration check.
 
 ---
 

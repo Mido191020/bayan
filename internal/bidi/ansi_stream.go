@@ -181,19 +181,7 @@ func parseANSILine(raw string) (leadCtrl string, glyphs []ansiGlyph, trailCtrl s
 
 			case ']':
 				// OSC sequence: terminated by BEL (\x07) or ST (\x1b\\)
-				j := i + 2
-				termEnd := -1
-				for j < n {
-					if raw[j] == '\x07' {
-						termEnd = j + 1
-						break
-					}
-					if raw[j] == '\x1b' && j+1 < n && raw[j+1] == '\\' {
-						termEnd = j + 2
-						break
-					}
-					j++
-				}
+				termEnd := findOSCTermEnd(raw, i+2)
 				if termEnd < 0 {
 					appendCtrl(raw[i:])
 					i = n
@@ -201,6 +189,10 @@ func parseANSILine(raw string) (leadCtrl string, glyphs []ansiGlyph, trailCtrl s
 				}
 				seq := raw[i:termEnd]
 				i = termEnd
+				if strings.HasPrefix(seq, "\x1b]52;") {
+					// Strip untrusted OSC 52 clipboard-write sequences.
+					continue
+				}
 				if strings.HasPrefix(seq, "\x1b]8;") {
 					// OSC 8 hyperlink: \x1b]8;params;uri(BEL|ST)
 					body := strings.TrimPrefix(seq, "\x1b]8;")
@@ -387,9 +379,9 @@ func splitPlainANSIGlyphs(glyphs []ansiGlyph) []ansiLineToken {
 			out = append(out, makeANSIToken(segSpace, glyphs[i:j]))
 			i = j
 
-		case IsRTLRune(r) || isCombiningForL3(r) || r == 0x200C || r == 0x200D:
+		case isRTLClusterRune(r):
 			j := i + 1
-			for j < n && (IsRTLRune(glyphs[j].r) || isCombiningForL3(glyphs[j].r) || glyphs[j].r == 0x200C || glyphs[j].r == 0x200D) {
+			for j < n && isRTLClusterRune(glyphs[j].r) {
 				j++
 			}
 			out = append(out, makeANSIToken(segRTL, glyphs[i:j]))
@@ -437,15 +429,12 @@ func matchBalancedAngle(glyphs []ansiGlyph, start int) int {
 }
 
 func isLTRGlyphCont(glyphs []ansiGlyph, idx int) bool {
-	r := glyphs[idx].r
-	if unicode.In(r, unicode.Latin) || unicode.IsDigit(r) || r == '_' {
-		return true
+	var next rune
+	hasNext := idx+1 < len(glyphs)
+	if hasNext {
+		next = glyphs[idx+1].r
 	}
-	if (r == '-' || r == '.' || r == '/') && idx+1 < len(glyphs) {
-		next := glyphs[idx+1].r
-		return unicode.In(next, unicode.Latin) || unicode.IsDigit(next)
-	}
-	return false
+	return isLTRContPair(glyphs[idx].r, next, hasNext)
 }
 
 func makeANSIToken(kind segKind, glyphs []ansiGlyph) ansiLineToken {
@@ -594,70 +583,18 @@ func reorderANSITokensPreShaped(src []ansiLineToken, baseDir string) []ansiLineT
 }
 
 func resolveANSIBracketPairs(tokens []ansiLineToken, baseLevel int) {
-	type pairEntry struct {
-		idx   int
-		close rune
-	}
-	var stack []pairEntry
-
-	for i, tok := range tokens {
-		if tok.kind != segNeutral || len(tok.glyphs) != 1 {
-			continue
-		}
-		r := tok.glyphs[0].r
-		switch r {
-		case '(':
-			stack = append(stack, pairEntry{idx: i, close: ')'})
-		case '[':
-			stack = append(stack, pairEntry{idx: i, close: ']'})
-		case '{':
-			stack = append(stack, pairEntry{idx: i, close: '}'})
-		case '«':
-			stack = append(stack, pairEntry{idx: i, close: '»'})
-		case ')', ']', '}', '»':
-			match := -1
-			for s := len(stack) - 1; s >= 0; s-- {
-				if stack[s].close == r {
-					match = s
-					break
-				}
+	resolveBracketPairsGeneric(
+		len(tokens),
+		func(i int) (rune, bool) {
+			if tokens[i].kind != segNeutral || len(tokens[i].glyphs) != 1 {
+				return 0, false
 			}
-			if match < 0 {
-				continue
-			}
-			openIdx := stack[match].idx
-			stack = stack[:match]
-
-			hasBaseStrong := false
-			hasOppStrong := false
-			for k := openIdx + 1; k < i; k++ {
-				if tokens[k].level < 0 {
-					continue
-				}
-				if (tokens[k].level % 2) == (baseLevel % 2) {
-					hasBaseStrong = true
-				} else {
-					hasOppStrong = true
-				}
-			}
-
-			resolved := baseLevel
-			if !hasBaseStrong && hasOppStrong {
-				ctx := baseLevel
-				for k := openIdx - 1; k >= 0; k-- {
-					if tokens[k].level >= 0 {
-						ctx = tokens[k].level
-						break
-					}
-				}
-				if (ctx % 2) != (baseLevel % 2) {
-					resolved = ctx
-				}
-			}
-			tokens[openIdx].level = resolved
-			tokens[i].level = resolved
-		}
-	}
+			return tokens[i].glyphs[0].r, true
+		},
+		func(i int) int { return tokens[i].level },
+		func(i, lvl int) { tokens[i].level = lvl },
+		baseLevel,
+	)
 }
 
 func shapeANSIGlyphs(glyphs []ansiGlyph) []ansiGlyph {
