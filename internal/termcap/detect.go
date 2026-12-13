@@ -4,6 +4,8 @@ import (
 	"os"
 	"strconv"
 	"strings"
+
+	"github.com/Mido191020/bayan/internal/term"
 )
 
 // BidiMode represents the user-selected or resolved BiDi operating mode.
@@ -37,7 +39,7 @@ func Resolve(cliMode string, cliAccessible bool) Resolution {
 		mode = ModeAuto
 	}
 
-	if cliAccessible || isTruthyEnv(os.Getenv("BAYAN_ACCESSIBLE")) {
+	if cliAccessible || term.IsTruthyEnv(os.Getenv("BAYAN_ACCESSIBLE")) {
 		return Resolution{
 			Mode:       mode,
 			Transform:  false,
@@ -67,15 +69,6 @@ func parseMode(raw string) BidiMode {
 		return ModeOff
 	default:
 		return ""
-	}
-}
-
-func isTruthyEnv(v string) bool {
-	switch strings.ToLower(strings.TrimSpace(v)) {
-	case "1", "true", "yes", "on":
-		return true
-	default:
-		return false
 	}
 }
 

@@ -94,30 +94,66 @@ func Run(w io.Writer) int {
 
 	// 3. Windows Terminal settings.json & Font cmap inspection
 	if settingsPath := findWTSettingsPath(); settingsPath != "" {
-		if raw, err := os.ReadFile(settingsPath); err == nil {
-			if cfg, err := ParseWTSettings(raw); err == nil {
-				face, wtFindings := CheckWTSettings(cfg)
-				findings = append(findings, wtFindings...)
-				findings = append(findings, Finding{
-					Code:     "WT_FONT_FACE",
-					Severity: SeverityInfo,
-					Message:  fmt.Sprintf("Active Windows Terminal font: %q (from %s)", face, settingsPath),
-				})
-				if fontPath := findFontFile(face); fontPath != "" {
-					if fData, err := os.ReadFile(fontPath); err == nil {
-						if fi, err := ParseFont(fData); err == nil {
-							fFindings := AnalyzeFont(fi)
-							if len(fFindings) == 0 {
-								findings = append(findings, Finding{
-									Code:     "FONT_OK",
-									Severity: SeverityOK,
-									Message:  fmt.Sprintf("Font %q (%s) supports monospace Arabic + Presentation Forms-B + Lam-Alef.", face, filepath.Base(fontPath)),
-								})
+		const maxSettingsBytes = 2 * 1024 * 1024
+		if info, err := os.Stat(settingsPath); err == nil && info.Size() <= maxSettingsBytes {
+			if raw, err := os.ReadFile(settingsPath); err == nil {
+				if cfg, err := ParseWTSettings(raw); err == nil {
+					face, wtFindings := CheckWTSettings(cfg)
+					findings = append(findings, wtFindings...)
+					findings = append(findings, Finding{
+						Code:     "WT_FONT_FACE",
+						Severity: SeverityInfo,
+						Message:  fmt.Sprintf("Active Windows Terminal font: %q (from %s)", face, settingsPath),
+					})
+					if fontPath := findFontFile(face); fontPath != "" {
+						const maxFontBytes = 64 * 1024 * 1024
+						if fiStat, statErr := os.Stat(fontPath); statErr == nil && fiStat.Size() <= maxFontBytes {
+							if fData, err := os.ReadFile(fontPath); err == nil {
+								if fi, err := ParseFont(fData); err == nil {
+									fFindings := AnalyzeFont(fi)
+									if len(fFindings) == 0 {
+										findings = append(findings, Finding{
+											Code:     "FONT_OK",
+											Severity: SeverityOK,
+											Message:  fmt.Sprintf("Font %q (%s) supports monospace Arabic + Presentation Forms-B + Lam-Alef.", face, filepath.Base(fontPath)),
+										})
+									} else {
+										findings = append(findings, fFindings...)
+									}
+								} else {
+									findings = append(findings, Finding{
+										Code:     "FONT_UNREADABLE",
+										Severity: SeverityWarn,
+										Message:  fmt.Sprintf("Could not parse font %q (%s): %v", face, filepath.Base(fontPath), err),
+									})
+								}
 							} else {
-								findings = append(findings, fFindings...)
+								findings = append(findings, Finding{
+									Code:     "FONT_UNREADABLE",
+									Severity: SeverityWarn,
+									Message:  fmt.Sprintf("Could not read font %q (%s): %v", face, fontPath, err),
+								})
 							}
+						} else {
+							findings = append(findings, Finding{
+								Code:     "FONT_UNREADABLE",
+								Severity: SeverityWarn,
+								Message:  fmt.Sprintf("Font %q (%s) could not be stat'd or exceeds 64 MiB.", face, fontPath),
+							})
 						}
+					} else {
+						findings = append(findings, Finding{
+							Code:     "FONT_NOT_FOUND",
+							Severity: SeverityWarn,
+							Message:  fmt.Sprintf("Font file for %q was not found in Windows Fonts directories (may be an MSIX/Store-packaged font such as WindowsApps Cascadia Mono).", face),
+						})
 					}
+				} else {
+					findings = append(findings, Finding{
+						Code:     "WT_SETTINGS_PARSE_ERR",
+						Severity: SeverityWarn,
+						Message:  fmt.Sprintf("Could not parse Windows Terminal settings.json (%s): %v", settingsPath, err),
+					})
 				}
 			}
 		}
@@ -167,7 +203,19 @@ func findFontFile(face string) string {
 	if local := os.Getenv("LOCALAPPDATA"); local != "" {
 		dirs = append(dirs, filepath.Join(local, "Microsoft", "Windows", "Fonts"))
 	}
-	normTarget := strings.ToLower(strings.ReplaceAll(face, " ", ""))
+	normTarget := strings.ToLower(strings.ReplaceAll(strings.TrimSpace(face), " ", ""))
+	if normTarget == "" {
+		return ""
+	}
+	// Map common Windows system font display names to their 8.3 filenames.
+	aliases := map[string]string{
+		"couriernew":    "cour",
+		"consolas":      "consola",
+		"lucidaconsole": "lucon",
+	}
+	if alias, ok := aliases[normTarget]; ok {
+		normTarget = alias
+	}
 	for _, dir := range dirs {
 		entries, err := os.ReadDir(dir)
 		if err != nil {
@@ -191,6 +239,7 @@ func findFontFile(face string) string {
 }
 
 func stripJSONC(s string) string {
+	s = strings.TrimPrefix(s, "\uFEFF")
 	var b strings.Builder
 	b.Grow(len(s))
 	inStr := false

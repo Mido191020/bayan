@@ -504,14 +504,6 @@ func wrapANSITokens(tokens []ansiLineToken, width int) [][]ansiLineToken {
 }
 
 func reorderANSITokensPreShaped(src []ansiLineToken, baseDir string) []ansiLineToken {
-	return reorderANSITokensCore(src, baseDir, false)
-}
-
-func reorderANSITokens(src []ansiLineToken, baseDir string) []ansiLineToken {
-	return reorderANSITokensCore(src, baseDir, true)
-}
-
-func reorderANSITokensCore(src []ansiLineToken, baseDir string, doShape bool) []ansiLineToken {
 	tokens := make([]ansiLineToken, len(src))
 	copy(tokens, src)
 
@@ -573,16 +565,9 @@ func reorderANSITokensCore(src []ansiLineToken, baseDir string, doShape bool) []
 		if tokens[idx].level > maxLevel {
 			maxLevel = tokens[idx].level
 		}
-		if tokens[idx].level%2 == 1 {
-			switch tokens[idx].kind {
-			case segRTL:
-				if doShape {
-					tokens[idx].glyphs = shapeANSIGlyphs(tokens[idx].glyphs)
-				}
-			case segNeutral:
-				for gIdx := range tokens[idx].glyphs {
-					tokens[idx].glyphs[gIdx].r = MirrorBracketRune(tokens[idx].glyphs[gIdx].r)
-				}
+		if tokens[idx].level%2 == 1 && tokens[idx].kind == segNeutral {
+			for gIdx := range tokens[idx].glyphs {
+				tokens[idx].glyphs[gIdx].r = MirrorBracketRune(tokens[idx].glyphs[gIdx].r)
 			}
 		}
 	}

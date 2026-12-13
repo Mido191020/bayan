@@ -93,6 +93,7 @@ func isPureBorderLine(line string) bool {
 }
 
 func containsBoxVertical(line string) bool {
+	count := 0
 	for i := 0; i < len(line); {
 		if line[i] == 0x1b {
 			i = skipANSISeq(line, i)
@@ -100,7 +101,10 @@ func containsBoxVertical(line string) bool {
 		}
 		r, sz := utf8.DecodeRuneInString(line[i:])
 		if isBoxVertical(r) {
-			return true
+			count++
+			if count >= 2 {
+				return true
+			}
 		}
 		i += sz
 	}
@@ -225,10 +229,11 @@ func tryTransformDiffLine(line string) (string, bool) {
 	}
 
 	// Unified diff content lines (+, -, or combined ++, +-, -+, " +", " -").
+	// Avoid false-positives on uncolored Markdown bullet lists ("- item" / "+ item").
 	gutterLen := 0
 	if len(rest) >= 2 && (rest[:2] == "++" || rest[:2] == "+-" || rest[:2] == "-+" || rest[:2] == " +" || rest[:2] == " -") {
 		gutterLen = 2
-	} else if rest[0] == '+' || rest[0] == '-' {
+	} else if (rest[0] == '+' || rest[0] == '-') && (lead != "" || len(rest) == 1 || (rest[1] != ' ' && rest[1] != '\t')) {
 		gutterLen = 1
 	}
 	if gutterLen > 0 {

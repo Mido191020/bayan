@@ -145,15 +145,6 @@ func isCombiningForL3(r rune) bool {
 	return IsArabicCombining(r) || (r >= 0x0591 && r <= 0x05C7) || unicode.Is(unicode.Mn, r) || unicode.Is(unicode.Me, r)
 }
 
-func isX9RemovedClass(c BidiClass) bool {
-	switch c {
-	case ClassRLE, ClassLRE, ClassRLO, ClassLRO, ClassPDF, ClassBN:
-		return true
-	default:
-		return false
-	}
-}
-
 func isIsolateInitiator(c BidiClass) bool {
 	return c == ClassLRI || c == ClassRLI || c == ClassFSI
 }

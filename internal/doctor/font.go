@@ -49,15 +49,19 @@ func ParseFont(data []byte) (*FontInfo, error) {
 		if numFonts == 0 {
 			return nil, fmt.Errorf("empty TTC collection")
 		}
-		offset = int(binary.BigEndian.Uint32(data[12:16]))
+		offU64 := uint64(binary.BigEndian.Uint32(data[12:16]))
+		if offU64+12 > uint64(len(data)) {
+			return nil, fmt.Errorf("invalid sfnt offset %d", offU64)
+		}
+		offset = int(offU64)
 	}
-	if offset+12 > len(data) {
+	if uint64(offset)+12 > uint64(len(data)) {
 		return nil, fmt.Errorf("invalid sfnt offset %d", offset)
 	}
 
 	numTables := int(binary.BigEndian.Uint16(data[offset+4 : offset+6]))
 	dirStart := offset + 12
-	if dirStart+numTables*16 > len(data) {
+	if uint64(dirStart)+uint64(numTables)*16 > uint64(len(data)) {
 		return nil, fmt.Errorf("truncated sfnt table directory")
 	}
 
@@ -65,10 +69,10 @@ func ParseFont(data []byte) (*FontInfo, error) {
 	for i := 0; i < numTables; i++ {
 		rec := data[dirStart+i*16 : dirStart+(i+1)*16]
 		tName := string(rec[0:4])
-		tOff := int(binary.BigEndian.Uint32(rec[8:12]))
-		tLen := int(binary.BigEndian.Uint32(rec[12:16]))
-		if tOff >= 0 && tLen >= 0 && tOff+tLen <= len(data) {
-			tables[tName] = data[tOff : tOff+tLen]
+		tOff := uint64(binary.BigEndian.Uint32(rec[8:12]))
+		tLen := uint64(binary.BigEndian.Uint32(rec[12:16]))
+		if tOff+tLen <= uint64(len(data)) {
+			tables[tName] = data[int(tOff):int(tOff+tLen)]
 		}
 	}
 
@@ -248,10 +252,11 @@ func parseCmapTable(tbl []byte) func(rune) bool {
 		rec := tbl[4+i*8 : 4+(i+1)*8]
 		plat := binary.BigEndian.Uint16(rec[0:2])
 		enc := binary.BigEndian.Uint16(rec[2:4])
-		subOff := int(binary.BigEndian.Uint32(rec[4:8]))
-		if subOff+4 > len(tbl) {
+		subOffU := uint64(binary.BigEndian.Uint32(rec[4:8]))
+		if subOffU+4 > uint64(len(tbl)) {
 			continue
 		}
+		subOff := int(subOffU)
 		format := binary.BigEndian.Uint16(tbl[subOff : subOff+2])
 		if format == 12 && (plat == 3 && enc == 10 || plat == 0) && fmt12Off == 0 {
 			fmt12Off = subOff
@@ -274,10 +279,11 @@ func parseCmapFormat12(sub []byte) func(rune) bool {
 	if len(sub) < 16 {
 		return nil
 	}
-	nGroups := int(binary.BigEndian.Uint32(sub[12:16]))
-	if 16+nGroups*12 > len(sub) {
+	nGroupsU := uint64(binary.BigEndian.Uint32(sub[12:16]))
+	if 16+nGroupsU*12 > uint64(len(sub)) {
 		return nil
 	}
+	nGroups := int(nGroupsU)
 	type grp struct{ start, end uint32 }
 	groups := make([]grp, nGroups)
 	for i := 0; i < nGroups; i++ {

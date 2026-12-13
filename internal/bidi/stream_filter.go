@@ -104,6 +104,8 @@ type StreamFilter struct {
 	savedCursorDepth int
 	cleanLinesNeeded int
 	lineTainted      bool
+	pendingBypassCR  bool
+	lastWrite        time.Time
 }
 
 // NewStreamFilter creates a streaming ANSI BiDi filter writing transformed output to out.
@@ -161,6 +163,9 @@ func (f *StreamFilter) WriteAt(p []byte, now time.Time) (int, error) {
 		return len(p), nil
 	}
 
+	if len(p) > 0 {
+		f.lastWrite = now
+	}
 	f.outBuf = f.outBuf[:0]
 	if err := f.checkDeadlines(now); err != nil {
 		return len(p), err
@@ -234,8 +239,16 @@ func (f *StreamFilter) WriteAt(p []byte, now time.Time) (int, error) {
 	return len(p), nil
 }
 
-// Tick advances deadline timers (?2026h 150ms probe, 25ms bare-CR guard) when no
-// new bytes have arrived from the PTY.
+// HasPendingWork reports whether StreamFilter has an active deadline or
+// buffered partial line awaiting an idle tick.
+func (f *StreamFilter) HasPendingWork() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.syncProbing || f.pendingCR || len(f.buf) > 0
+}
+
+// Tick advances deadline timers (?2026h 150ms probe, 25ms bare-CR guard, and
+// 25ms interactive prompt flush) when no new bytes have arrived from the PTY.
 func (f *StreamFilter) Tick(now time.Time) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -246,7 +259,30 @@ func (f *StreamFilter) Tick(now time.Time) error {
 	if err := f.checkDeadlines(now); err != nil {
 		return err
 	}
-	return f.flushOutBuf()
+	if err := f.flushOutBuf(); err != nil {
+		return err
+	}
+	if f.mode == ModeAppendProse && !f.syncProbing && len(f.buf) > 0 && len(f.seqBuf) == 0 &&
+		!f.lastWrite.IsZero() && now.Sub(f.lastWrite) >= defaultCRTimeout &&
+		!hasIncompleteUTF8Tail(f.buf) && !hasIncompleteEscapeTail(f.buf) {
+		return f.flushPartialProseLocked()
+	}
+	return nil
+}
+
+func (f *StreamFilter) flushPartialProseLocked() error {
+	if len(f.buf) == 0 {
+		return nil
+	}
+	if isPureASCII(f.buf) || !mayContainRTL(f.buf) {
+		_, err := f.out.Write(f.buf)
+		f.buf = f.buf[:0]
+		return err
+	}
+	transformed := TransformStructuredLine(string(f.buf), 0)
+	_, err := io.WriteString(f.out, transformed)
+	f.buf = f.buf[:0]
+	return err
 }
 
 // FlushPartial flushes buffered partial data that has not yet ended in '\n'
@@ -256,18 +292,17 @@ func (f *StreamFilter) FlushPartial(force bool) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
-	if f.passthrough || f.mode != ModeAppendProse || f.syncProbing {
-		return nil
-	}
-	if len(f.buf) == 0 && (!force || len(f.seqBuf) == 0) {
-		return nil
-	}
-
-	if !force && len(f.buf) < 4096 && (len(f.seqBuf) > 0 || hasIncompleteUTF8Tail(f.buf) || hasIncompleteEscapeTail(f.buf)) {
+	if f.passthrough {
 		return nil
 	}
 
 	if !force {
+		if f.mode != ModeAppendProse || f.syncProbing || len(f.buf) == 0 {
+			return nil
+		}
+		if len(f.buf) < 4096 && (len(f.seqBuf) > 0 || hasIncompleteUTF8Tail(f.buf) || hasIncompleteEscapeTail(f.buf)) {
+			return nil
+		}
 		partial := string(f.buf)
 		plain := stripANSISequences(partial)
 		trimmed := strings.TrimLeft(plain, " \r")
@@ -288,6 +323,31 @@ func (f *StreamFilter) FlushPartial(force bool) error {
 		return nil
 	}
 
+	if f.syncProbing {
+		f.syncProbing = false
+		if len(f.probeBuf) > 0 {
+			if _, err := f.out.Write(f.probeBuf); err != nil {
+				return err
+			}
+			f.probeBuf = f.probeBuf[:0]
+		}
+	}
+	if f.mode != ModeAppendProse {
+		if f.pendingCR {
+			f.pendingCR = false
+			if _, err := f.out.Write([]byte{'\r'}); err != nil {
+				return err
+			}
+		}
+		if len(f.seqBuf) > 0 {
+			if _, err := f.out.Write(f.seqBuf); err != nil {
+				return err
+			}
+			f.seqBuf = f.seqBuf[:0]
+			f.vtState = vtGround
+		}
+		return nil
+	}
 	if f.pendingCR {
 		f.pendingCR = false
 		f.buf = append(f.buf, '\r')
@@ -357,6 +417,9 @@ func (f *StreamFilter) stepByte(b byte, now time.Time) error {
 		}
 		f.seqBuf = append(f.seqBuf[:0], 0x1B)
 		f.vtState = vtEscape
+		if b == 0x1B {
+			return nil
+		}
 		return f.stepEscape(b, now)
 
 	case vtDCSEscape:
@@ -369,6 +432,9 @@ func (f *StreamFilter) stepByte(b byte, now time.Time) error {
 		// Mid-DCS ESC interruption (e.g. ConPTY injecting \x1b[6n, #19621).
 		f.seqBuf = append(f.seqBuf[:0], 0x1B)
 		f.vtState = vtEscape
+		if b == 0x1B {
+			return nil
+		}
 		return f.stepEscape(b, now)
 
 	case vtSOSPMAPCEscape:
@@ -380,6 +446,9 @@ func (f *StreamFilter) stepByte(b byte, now time.Time) error {
 		}
 		f.seqBuf = append(f.seqBuf[:0], 0x1B)
 		f.vtState = vtEscape
+		if b == 0x1B {
+			return nil
+		}
 		return f.stepEscape(b, now)
 	}
 
@@ -530,11 +599,21 @@ func (f *StreamFilter) stepEscape(b byte, now time.Time) error {
 	case b == ']':
 		f.vtState = vtOSCString
 	case b == 'P':
-		f.routeRaw(f.seqBuf, false)
+		if f.mode == ModeAppendProse && !f.syncProbing {
+			f.flushLineRaw()
+			f.outBuf = append(f.outBuf, f.seqBuf...)
+		} else {
+			f.routeRaw(f.seqBuf, false)
+		}
 		f.seqBuf = f.seqBuf[:0]
 		f.vtState = vtDCSEntry
 	case b == 'X', b == '^', b == '_':
-		f.routeRaw(f.seqBuf, false)
+		if f.mode == ModeAppendProse && !f.syncProbing {
+			f.flushLineRaw()
+			f.outBuf = append(f.outBuf, f.seqBuf...)
+		} else {
+			f.routeRaw(f.seqBuf, false)
+		}
 		f.seqBuf = f.seqBuf[:0]
 		f.vtState = vtSOSPMAPC
 	default:
@@ -575,6 +654,11 @@ func (f *StreamFilter) dispatchSeq(now time.Time) error {
 	}
 	if len(seq) == 2 && seq[1] == '8' {
 		f.onCursorRestore(seq)
+		return nil
+	}
+
+	// Strip untrusted OSC 52 clipboard-write sequences from child output.
+	if bytes.HasPrefix(seq, []byte("\x1b]52;")) {
 		return nil
 	}
 
@@ -701,7 +785,7 @@ func (f *StreamFilter) handleGroundByte(b byte, now time.Time) error {
 	if f.mode == ModeInlineRedrawBypass {
 		f.outBuf = append(f.outBuf, b)
 		if b == '\r' {
-			f.lineTainted = true
+			f.pendingBypassCR = true
 		} else if b == '\n' {
 			if !f.inSyncBypass && f.savedCursorDepth == 0 && !f.lineTainted {
 				if f.cleanLinesNeeded > 0 {
@@ -712,6 +796,10 @@ func (f *StreamFilter) handleGroundByte(b byte, now time.Time) error {
 				}
 			}
 			f.lineTainted = false
+			f.pendingBypassCR = false
+		} else if f.pendingBypassCR {
+			f.lineTainted = true
+			f.pendingBypassCR = false
 		}
 		return nil
 	}
@@ -719,19 +807,14 @@ func (f *StreamFilter) handleGroundByte(b byte, now time.Time) error {
 	// Binary passthrough circuit breaker
 	if f.binaryPassthrough {
 		f.outBuf = append(f.outBuf, b)
-		if b == '\n' {
-			f.binCleanBytes = 0
-			f.binCleanC0 = 0
-		} else {
-			f.binCleanBytes++
-			if b == 0x00 || isHostileC0(b) {
-				f.binCleanC0++
-			}
-			if f.binCleanBytes >= binaryRecoveryRun && f.binCleanC0*20 < f.binCleanBytes {
-				f.binaryPassthrough = false
-				f.probeBytes = 0
-				f.c0Count = 0
-			}
+		f.binCleanBytes++
+		if b == 0x00 || isHostileC0(b) {
+			f.binCleanC0++
+		}
+		if f.binCleanBytes >= binaryRecoveryRun && f.binCleanC0*20 < f.binCleanBytes {
+			f.binaryPassthrough = false
+			f.probeBytes = 0
+			f.c0Count = 0
 		}
 		return nil
 	}
@@ -881,6 +964,7 @@ func (f *StreamFilter) onCursorRestore(seq []byte) {
 func (f *StreamFilter) enterInlineBypass(cleanLines int) {
 	f.flushLineRaw()
 	f.mode = ModeInlineRedrawBypass
+	f.pendingBypassCR = false
 	if f.cleanLinesNeeded < cleanLines {
 		f.cleanLinesNeeded = cleanLines
 	}
@@ -922,6 +1006,7 @@ func (f *StreamFilter) resetToAppendProse() {
 	f.savedCursorDepth = 0
 	f.cleanLinesNeeded = 0
 	f.lineTainted = false
+	f.pendingBypassCR = false
 	f.rawLine = false
 	f.binaryPassthrough = false
 	f.probeBytes = 0

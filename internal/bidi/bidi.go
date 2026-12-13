@@ -108,10 +108,20 @@ var techTokenPatterns = []tokenPattern{
 		re:        regexp.MustCompile(`(?:https?|file)://[^\s<>"]+`),
 		trimPunct: true,
 	},
-	// 2. Windows paths: C:\Users\dev\Projects\my-project-os
+	// 2. Windows paths & UNC paths: C:\Users\..., \\server\share\folder
 	{
 		re:        regexp.MustCompile(`[A-Za-z]:\\[^\s<>()"'` + "`" + `]+`),
 		trimPunct: true,
+	},
+	{
+		re:         regexp.MustCompile(`(?:^|\s)(\\\\[^\s<>()"'` + "`" + `]+)`),
+		skipPrefix: true,
+		trimPunct:  true,
+	},
+	// Signed negative numbers: -42.5, -1
+	{
+		re:         regexp.MustCompile(`(?:^|\s)(-[0-9]+(?:\.[0-9]+)?)`),
+		skipPrefix: true,
 	},
 	// 3. Home/relative/absolute Unix paths: ~/Projects/..., ./foo, /usr/local/bin/bayan
 	{
@@ -146,6 +156,14 @@ var techTokenPatterns = []tokenPattern{
 	{
 		re:         regexp.MustCompile(`(?:^|\s)(--?[A-Za-z][A-Za-z0-9_-]*)`),
 		skipPrefix: true,
+	},
+	// 9. SQL statements ending in ';'
+	{
+		re: regexp.MustCompile(`\b(?:SELECT|INSERT|UPDATE|DELETE|CREATE|ALTER|DROP|WITH)\b[\x20-\x7E]+?;`),
+	},
+	// 10. Single-line ASCII JSON objects / anchored regexes
+	{
+		re: regexp.MustCompile(`\{[\x20-\x7E]*?\}|\^[\x20-\x7E]+\$`),
 	},
 }
 

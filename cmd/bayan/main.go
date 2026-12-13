@@ -19,7 +19,7 @@ import (
 	"github.com/Mido191020/bayan/internal/tui"
 )
 
-var version = "v0.3.1"
+var version = "v0.4.0"
 
 func main() {
 	term.InitConsole()
@@ -56,6 +56,12 @@ func main() {
 		case "doctor":
 			runDoctor(os.Args[2:])
 			return
+		default:
+			if !strings.HasPrefix(os.Args[1], "-") {
+				fmt.Fprintf(os.Stderr, "bayan: unknown subcommand %q\n\n", os.Args[1])
+				printUsageTo(os.Stderr)
+				os.Exit(2)
+			}
 		}
 	}
 
@@ -79,7 +85,11 @@ func hasWatchOnlyFlag(args []string) bool {
 }
 
 func printUsage() {
-	fmt.Printf(`bayan %s — Single-Window ConPTY Arabic Fix, Live TUI & PowerShell Filter
+	printUsageTo(os.Stdout)
+}
+
+func printUsageTo(w io.Writer) {
+	fmt.Fprintf(w, `bayan %s — Single-Window ConPTY Arabic Fix, Live TUI & PowerShell Filter
 
 Usage:
   bayan agy [agy args...]          Run agy IN PLACE inside a single PowerShell window (ConPTY + Ctrl+Y copy)
@@ -118,6 +128,10 @@ func extractBidiFlags(args []string) (bidiMode string, accessible bool, rest []s
 	rest = make([]string, 0, len(args))
 	for i := 0; i < len(args); i++ {
 		a := args[i]
+		if a == "--" {
+			rest = append(rest, args[i:]...)
+			break
+		}
 		switch {
 		case a == "--accessible":
 			accessible = true
@@ -136,9 +150,21 @@ func extractBidiFlags(args []string) (bidiMode string, accessible bool, rest []s
 	return bidiMode, accessible, rest
 }
 
+func resolveBidiOrExit(bidiMode string, accessible bool) termcap.Resolution {
+	if bidiMode != "" {
+		switch strings.ToLower(strings.TrimSpace(bidiMode)) {
+		case "auto", "force", "off":
+		default:
+			fmt.Fprintf(os.Stderr, "bayan: invalid --bidi-mode %q (must be auto, force, or off)\n", bidiMode)
+			os.Exit(2)
+		}
+	}
+	return termcap.Resolve(bidiMode, accessible)
+}
+
 func runAGY(args []string) {
 	bidiMode, accessible, agyArgs := extractBidiFlags(args)
-	res := termcap.Resolve(bidiMode, accessible)
+	res := resolveBidiOrExit(bidiMode, accessible)
 
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM)
 	defer cancel()
@@ -205,7 +231,7 @@ func runWatch(args []string) {
 	_ = fs.Parse(args)
 
 	if !raw {
-		if res := termcap.Resolve(bidiMode, accessible); !res.Transform {
+		if res := resolveBidiOrExit(bidiMode, accessible); !res.Transform {
 			raw = true
 		}
 	}
@@ -255,7 +281,7 @@ func runLast(args []string) {
 	_ = fs.Parse(args)
 
 	if !raw {
-		if res := termcap.Resolve(bidiMode, accessible); !res.Transform {
+		if res := resolveBidiOrExit(bidiMode, accessible); !res.Transform {
 			raw = true
 		}
 	}
@@ -263,7 +289,15 @@ func runLast(args []string) {
 	if convID == "" {
 		convID = convShort
 	}
-	if count <= 0 {
+	if convID != "" && !agy.IsValidConversationID(convID) {
+		fmt.Fprintf(os.Stderr, "error: invalid conversation id %q\n", convID)
+		os.Exit(2)
+	}
+	if count < 0 {
+		fmt.Fprintf(os.Stderr, "error: invalid -n %d (must be >= 1)\n", count)
+		os.Exit(2)
+	}
+	if count == 0 {
 		count = 1
 	}
 	agyDir = resolveAGYDir(agyDir)
@@ -334,6 +368,12 @@ func runLast(args []string) {
 
 	if doCopy {
 		latest := selected[len(selected)-1]
+		for i := len(selected) - 1; i >= 0; i-- {
+			if selected[i].Role == "assistant" {
+				latest = selected[i]
+				break
+			}
+		}
 		if err := term.CopyToClipboard(latest.RawContent); err != nil {
 			fmt.Fprintf(os.Stderr, "warning: clipboard copy failed: %v\n", err)
 		} else {
@@ -359,7 +399,7 @@ func runRender(args []string) {
 	_ = fs.Parse(args)
 
 	if !raw {
-		if res := termcap.Resolve(bidiMode, accessible); !res.Transform {
+		if res := resolveBidiOrExit(bidiMode, accessible); !res.Transform {
 			raw = true
 		}
 	}
@@ -371,9 +411,18 @@ func runRender(args []string) {
 		target = fs.Arg(0)
 	}
 
+	const maxRenderBytes = 32 * 1024 * 1024
 	if target == "-" {
-		rawBytes, err = io.ReadAll(os.Stdin)
+		rawBytes, err = io.ReadAll(io.LimitReader(os.Stdin, maxRenderBytes+1))
+		if err == nil && len(rawBytes) > maxRenderBytes {
+			fmt.Fprintf(os.Stderr, "error: stdin exceeds %d MiB limit\n", maxRenderBytes/(1024*1024))
+			os.Exit(2)
+		}
 	} else {
+		if info, statErr := os.Stat(target); statErr == nil && info.Size() > maxRenderBytes {
+			fmt.Fprintf(os.Stderr, "error: file %q exceeds %d MiB limit\n", target, maxRenderBytes/(1024*1024))
+			os.Exit(2)
+		}
 		rawBytes, err = os.ReadFile(target)
 	}
 	if err != nil {
@@ -432,19 +481,20 @@ func runInit(args []string) {
 		exePath = filepath.Clean(exePath)
 	}
 
+	psQuoted := "'" + strings.ReplaceAll(exePath, "'", "''") + "'"
 	fmt.Printf(`# === bayan PowerShell Integration (add to your $PROFILE) ===
 [Console]::InputEncoding  = [System.Text.UTF8Encoding]::new($false)
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 $OutputEncoding           = [System.Text.UTF8Encoding]::new($false)
 
-function bayan { & %q @args }
-function agy-rtl { & %q agy @args }
+function bayan { & %s @args }
+function agy-rtl { & %s agy @args }
 # Optional: wrap 'agy' itself automatically in single-window ConPTY RTL mode:
-# function agy { & %q agy @args }
-function Out-Bayan { $input | Out-String | & %q render - }
+# function agy { & %s agy @args }
+function Out-Bayan { $input | Out-String | & %s render - }
 Set-Alias -Name bay -Value Out-Bayan
 # ============================================================
-`, exePath, exePath, exePath, exePath)
+`, psQuoted, psQuoted, psQuoted, psQuoted)
 }
 
 func resolveAGYDir(override string) string {
@@ -460,6 +510,10 @@ func resolveAGYDir(override string) string {
 }
 
 func buildRenderOpts(widthFlag int, raw, noColor bool) bidi.Options {
+	if widthFlag < 0 {
+		fmt.Fprintf(os.Stderr, "error: invalid --width %d (must be >= 0)\n", widthFlag)
+		os.Exit(2)
+	}
 	w := widthFlag
 	if w <= 0 {
 		cols, _ := term.TerminalSize()

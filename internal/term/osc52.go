@@ -30,7 +30,7 @@ func FormatOSC52(text string, tmuxPassthrough bool) (string, error) {
 }
 
 func writeOSC52(text string) error {
-	tmuxPassthrough := isTruthyEnv(os.Getenv("BAYAN_TMUX_PASSTHROUGH"))
+	tmuxPassthrough := IsTruthyEnv(os.Getenv("BAYAN_TMUX_PASSTHROUGH"))
 	seq, err := FormatOSC52(text, tmuxPassthrough)
 	if err != nil {
 		return err
@@ -44,7 +44,8 @@ func writeOSC52(text string) error {
 	return wErr
 }
 
-func isTruthyEnv(v string) bool {
+// IsTruthyEnv reports whether an environment variable string is truthy.
+func IsTruthyEnv(v string) bool {
 	switch strings.ToLower(strings.TrimSpace(v)) {
 	case "1", "true", "yes", "on":
 		return true

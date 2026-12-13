@@ -120,6 +120,9 @@ func LayoutLines(raw string, baseDir string, availWidth int, opts Options) []str
 	if availWidth < 16 {
 		availWidth = 16
 	}
+	if len(raw) > MaxLineBytes {
+		return []string{raw}
+	}
 
 	tokens := tokenizeInline(raw, styleNone)
 	if len(tokens) == 0 {
@@ -218,7 +221,7 @@ func tokenizeInline(raw string, inheritedStyle spanStyle) []lineToken {
 					continue
 				}
 			}
-			i++
+			i = skipANSISeq(raw, i)
 			continue
 		}
 

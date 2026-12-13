@@ -116,8 +116,11 @@ func shapeArabicClusters(logicalRun string) []arabicCluster {
 	clusters := make([]arabicCluster, 0, len(logicalRun))
 	for _, r := range logicalRun {
 		if IsArabicCombining(r) {
-			if len(clusters) > 0 {
-				clusters[len(clusters)-1].marks = append(clusters[len(clusters)-1].marks, r)
+			for j := len(clusters) - 1; j >= 0; j-- {
+				if !clusters[j].stripped {
+					clusters[j].marks = append(clusters[j].marks, r)
+					break
+				}
 			}
 			continue
 		}
@@ -193,27 +196,6 @@ func shapeArabicClusters(logicalRun string) []arabicCluster {
 		clusters[i].shaped = MirrorBracketRune(clusters[i].base)
 	}
 	return clusters
-}
-
-// ShapeArabicLogical converts a logical Arabic/Persian/Urdu run into Presentation Forms
-// in logical order (stripping ZWNJ/ZWJ), suitable for Wrap-before-Reorder pipelines.
-func ShapeArabicLogical(logicalRun string) string {
-	if logicalRun == "" || HasPresentationForms(logicalRun) {
-		return logicalRun
-	}
-	clusters := shapeArabicClusters(logicalRun)
-	var b strings.Builder
-	b.Grow(len(logicalRun) * 2)
-	for i := 0; i < len(clusters); i++ {
-		if clusters[i].stripped {
-			continue
-		}
-		b.WriteRune(clusters[i].shaped)
-		for _, m := range clusters[i].marks {
-			b.WriteRune(m)
-		}
-	}
-	return b.String()
 }
 
 // ShapeArabicVisual converts a logical Arabic word or run into visually ordered

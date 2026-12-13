@@ -10,6 +10,7 @@ import (
 
 	"github.com/Mido191020/bayan/internal/agy"
 	"github.com/Mido191020/bayan/internal/bidi"
+	"github.com/Mido191020/bayan/internal/sanitize"
 	"github.com/Mido191020/bayan/internal/term"
 )
 
@@ -123,8 +124,8 @@ func Run(ctx context.Context, agyDir, initialConvID string, initialRaw bool) err
 		lines = all
 		turnBounds = bounds
 
-		viewH := maxInt(4, rows-3)
-		maxScroll := maxInt(0, len(lines)-viewH)
+		viewH := max(1, rows-3)
+		maxScroll := max(0, len(lines)-viewH)
 		if followBottom {
 			scrollOffset = maxScroll
 		} else if scrollOffset > maxScroll {
@@ -176,14 +177,14 @@ func Run(ctx context.Context, agyDir, initialConvID string, initialRaw bool) err
 		if selectedTurn < 0 || selectedTurn >= len(turnBounds) {
 			return
 		}
-		viewH := maxInt(4, rows-3)
+		viewH := max(1, rows-3)
 		b := turnBounds[selectedTurn]
 		if b.startLine < scrollOffset {
 			scrollOffset = b.startLine
 		} else if b.startLine >= scrollOffset+viewH {
-			scrollOffset = maxInt(0, b.startLine-2)
+			scrollOffset = max(0, b.startLine-2)
 		}
-		followBottom = scrollOffset >= maxInt(0, len(lines)-viewH)
+		followBottom = scrollOffset >= max(0, len(lines)-viewH)
 	}
 
 	refreshDiskSignatures()
@@ -217,13 +218,13 @@ func Run(ctx context.Context, agyDir, initialConvID string, initialRaw bool) err
 		if len(turnBounds) > 0 && selectedTurn >= 0 {
 			turnLabel = fmt.Sprintf("%d/%d", selectedTurn+1, len(turnBounds))
 		}
-		header := fmt.Sprintf(" بيان · bayan  |  %s  |  Turn %s  |  %s  |  %s ", wsLabel, turnLabel, modeLabel, liveLabel)
+		header := fmt.Sprintf(" %s · bayan  |  %s  |  Turn %s  |  %s  |  %s ", bidi.ShapeArabicVisual("بيان"), sanitize.ForClipboard(wsLabel, false), turnLabel, modeLabel, liveLabel)
 		buf.WriteString("\x1b[48;5;24;97;1m")
 		buf.WriteString(padOrClipASCII(header, cols))
 		buf.WriteString("\x1b[0m\x1b[K\n")
 
 		// 2. Main Viewport
-		viewH := maxInt(4, rows-3)
+		viewH := max(1, rows-3)
 		if pickerOpen {
 			buf.WriteString("\x1b[1;38;5;117m Select AGY Session (↑/↓ move, Enter select, Esc close):\x1b[0m\x1b[K\n")
 			maxRows := viewH - 1
@@ -240,7 +241,7 @@ func Run(ctx context.Context, agyDir, initialConvID string, initialRaw bool) err
 						prefix = " ▶ "
 						buf.WriteString("\x1b[48;5;237;97m")
 					}
-					line := fmt.Sprintf("%s[%s] %s (%s)", prefix, s.WorkspaceName, s.Preview, s.UpdatedLabel)
+					line := fmt.Sprintf("%s[%s] %s (%s)", prefix, sanitize.ForClipboard(s.WorkspaceName, false), bidi.TransformANSILine(sanitize.ForClipboard(s.Preview, false), 0), s.UpdatedLabel)
 					buf.WriteString(padOrClipRunes(line, cols))
 					buf.WriteString("\x1b[0m\x1b[K\n")
 				} else {
@@ -288,8 +289,8 @@ func Run(ctx context.Context, agyDir, initialConvID string, initialRaw bool) err
 		}
 
 		if ev, ok := rd.PollEvent(80); ok {
-			viewH := maxInt(4, rows-3)
-			maxScroll := maxInt(0, len(lines)-viewH)
+			viewH := max(1, rows-3)
+			maxScroll := max(0, len(lines)-viewH)
 
 			if pickerOpen {
 				switch ev.Action {
@@ -337,16 +338,16 @@ func Run(ctx context.Context, agyDir, initialConvID string, initialRaw bool) err
 				cols, rows = ev.Cols, ev.Rows
 				rebuildLayout()
 			case term.KeyUp:
-				scrollOffset = maxInt(0, scrollOffset-2)
+				scrollOffset = max(0, scrollOffset-2)
 				followBottom = false
 			case term.KeyDown:
-				scrollOffset = minInt(maxScroll, scrollOffset+2)
+				scrollOffset = min(maxScroll, scrollOffset+2)
 				followBottom = scrollOffset >= maxScroll
 			case term.KeyPageUp:
-				scrollOffset = maxInt(0, scrollOffset-maxInt(4, viewH/2))
+				scrollOffset = max(0, scrollOffset-max(4, viewH/2))
 				followBottom = false
 			case term.KeyPageDown:
-				scrollOffset = minInt(maxScroll, scrollOffset+maxInt(4, viewH/2))
+				scrollOffset = min(maxScroll, scrollOffset+max(4, viewH/2))
 				followBottom = scrollOffset >= maxScroll
 			case term.KeyHome:
 				scrollOffset = 0
@@ -359,10 +360,10 @@ func Run(ctx context.Context, agyDir, initialConvID string, initialRaw bool) err
 				case 'q', 'Q':
 					return nil
 				case 'k':
-					scrollOffset = maxInt(0, scrollOffset-2)
+					scrollOffset = max(0, scrollOffset-2)
 					followBottom = false
 				case 'j':
-					scrollOffset = minInt(maxScroll, scrollOffset+2)
+					scrollOffset = min(maxScroll, scrollOffset+2)
 					followBottom = scrollOffset >= maxScroll
 				case '[':
 					if selectedTurn > 0 {
@@ -477,14 +478,14 @@ func formatTurnHeader(t agy.TurnMessage, num, total int, selected bool, cols int
 	}
 	label := fmt.Sprintf(" %s [%d/%d] %s", selMark, num, total, role)
 	if t.Model != "" {
-		label += " (" + t.Model + ")"
+		label += " (" + sanitize.ForClipboard(t.Model, false) + ")"
 	}
 	if len(t.CodeBlocks) > 0 {
 		label += fmt.Sprintf(" [%d code]", len(t.CodeBlocks))
 	}
 	label += " "
 
-	dashCount := maxInt(4, cols-bidi.VisibleWidth(label)-2)
+	dashCount := max(4, cols-bidi.VisibleWidth(label)-2)
 	ruleColor := "\x1b[38;5;238m"
 	if selected {
 		ruleColor = "\x1b[38;5;75m"
@@ -508,26 +509,19 @@ func padOrClipRunes(s string, width int) string {
 	if width <= 0 {
 		return ""
 	}
-	runes := []rune(s)
-	if len(runes) > width {
-		return string(runes[:width])
+	var b strings.Builder
+	b.Grow(len(s))
+	curW := 0
+	for _, r := range s {
+		rw := bidi.VisibleWidth(string(r))
+		if curW+rw > width {
+			break
+		}
+		b.WriteRune(r)
+		curW += rw
 	}
-	if len(runes) < width {
-		return s + strings.Repeat(" ", width-len(runes))
+	if curW < width {
+		b.WriteString(strings.Repeat(" ", width-curW))
 	}
-	return s
-}
-
-func minInt(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
-}
-
-func maxInt(a, b int) int {
-	if a > b {
-		return a
-	}
-	return b
+	return b.String()
 }
