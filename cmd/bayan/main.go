@@ -53,6 +53,9 @@ func main() {
 		case "init":
 			runInit(os.Args[2:])
 			return
+		case "doctor":
+			runDoctor(os.Args[2:])
+			return
 		}
 	}
 
@@ -87,6 +90,7 @@ Usage:
   bayan render [flags] [file|-]    Render a Markdown/text file or stdin with BiDi
   bayan demo [--width N]           Run the 6 mixed Arabic/SQL/Windows-path test cases
   bayan init pwsh                  Print PowerShell $PROFILE setup snippet
+  bayan doctor                     Diagnose Windows Terminal font, codepage, and ConPTY setup
   bayan --version                  Print version and exit
 
 In-Place ConPTY Hotkeys (bayan agy / bayan run):
