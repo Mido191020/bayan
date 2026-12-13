@@ -10,8 +10,13 @@ import (
 	"os/exec"
 )
 
-// RunWrapped executes cmdArgs directly on non-Windows platforms.
-func RunWrapped(ctx context.Context, cmdArgs []string, agyDir string) (int, error) {
+// RunOptions configures PTY wrapping and BiDi filtering behavior.
+type RunOptions struct {
+	BidiTransform bool
+}
+
+// RunWrappedWithOptions executes cmdArgs directly on non-Windows platforms.
+func RunWrappedWithOptions(ctx context.Context, cmdArgs []string, agyDir string, _ RunOptions) (int, error) {
 	return RunWithIO(ctx, cmdArgs, agyDir, os.Stdin, os.Stdout, false)
 }
 

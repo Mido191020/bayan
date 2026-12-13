@@ -1,0 +1,44 @@
+//go:build windows
+
+package doctor
+
+import "syscall"
+
+var (
+	k32                  = syscall.NewLazyDLL("kernel32.dll")
+	procGetConsoleOutCP  = k32.NewProc("GetConsoleOutputCP")
+	procReleasePseudoCon = k32.NewProc("ReleasePseudoConsole")
+)
+
+func checkOSRuntime() []Finding {
+	var out []Finding
+	cp, _, _ := procGetConsoleOutCP.Call()
+	if cp != 0 && cp != 65001 {
+		out = append(out, Finding{
+			Code:     "WIN_CODEPAGE_NOT_UTF8",
+			Severity: SeverityWarn,
+			Message:  "Console output codepage is not 65001 (UTF-8); run `chcp 65001` or `bayan init pwsh`.",
+		})
+	} else {
+		out = append(out, Finding{
+			Code:     "WIN_CODEPAGE_UTF8",
+			Severity: SeverityOK,
+			Message:  "Console output codepage is 65001 (UTF-8).",
+		})
+	}
+
+	if procReleasePseudoCon.Find() == nil {
+		out = append(out, Finding{
+			Code:     "CONPTY_RUNTIME",
+			Severity: SeverityOK,
+			Message:  "ConPTY runtime: inbox-24h2+ (ReleasePseudoConsole supported).",
+		})
+	} else {
+		out = append(out, Finding{
+			Code:     "CONPTY_RUNTIME",
+			Severity: SeverityInfo,
+			Message:  "ConPTY runtime: inbox-legacy (Job Object + separate-goroutine teardown active).",
+		})
+	}
+	return out
+}

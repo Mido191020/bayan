@@ -62,7 +62,12 @@ func DiscoverSessions(agyDir string, limit int) ([]SessionSummary, string, error
 	byID := make(map[string]*SessionSummary)
 
 	// 1. Read history.jsonl for workspace metadata and user prompt previews.
-	readHistoryFile(filepath.Join(agyDir, "history.jsonl"), byID)
+	if root, err := os.OpenRoot(agyDir); err == nil {
+		defer root.Close()
+		readHistoryFile(root, "history.jsonl", byID)
+	} else {
+		return nil, "", err
+	}
 
 	// 2. Scan brain/<id>/.system_generated/logs/ for transcript files and mtimes.
 	brainDir := filepath.Join(agyDir, "brain")
@@ -147,8 +152,8 @@ func DiscoverSessions(agyDir string, limit int) ([]SessionSummary, string, error
 	return sessions, activeID, nil
 }
 
-func readHistoryFile(path string, byID map[string]*SessionSummary) {
-	f, err := os.Open(path)
+func readHistoryFile(root *os.Root, relPath string, byID map[string]*SessionSummary) {
+	f, err := root.Open(relPath)
 	if err != nil {
 		return
 	}

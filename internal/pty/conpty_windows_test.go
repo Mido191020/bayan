@@ -55,6 +55,12 @@ func TestContainsAndStripCtrlY(t *testing.T) {
 		{"raw_ctrl_y_bundled", "abc\x19def", true, "abcdef"},
 		{"win32_input_ctrl_y_only", "\x1b[89;21;25;1;8;1_", true, ""},
 		{"win32_input_ctrl_y_bundled", "abc\x1b[89;21;25;1;8;1_def", true, "abcdef"},
+		{"win32_input_arabic101_uc_zero", "\x1b[89;21;0;1;8;1_", true, ""},
+		{"win32_input_arabic101_uc_ghain", "\x1b[89;21;1594;1;8;1_", true, ""},
+		{"win32_input_altgr_rejected", "\x1b[89;21;0;1;9;1_", false, "\x1b[89;21;0;1;9;1_"},
+		{"kitty_csiu_arabic101_base_layout_key", "\x1b[1594::121;5u", true, ""},
+		{"kitty_csiu_latin_ctrl_y_bundled", "hi\x1b[121;5u!", true, "hi!"},
+		{"kitty_csiu_alt_ctrl_rejected", "\x1b[121;7u", false, "\x1b[121;7u"},
 	}
 
 	for _, tc := range cases {

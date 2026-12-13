@@ -3,14 +3,15 @@
 package pty
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"runtime"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 	"unsafe"
@@ -26,15 +27,22 @@ var (
 	procCreatePseudoConsole               = k32.NewProc("CreatePseudoConsole")
 	procResizePseudoConsole               = k32.NewProc("ResizePseudoConsole")
 	procClosePseudoConsole                = k32.NewProc("ClosePseudoConsole")
+	procReleasePseudoConsole              = k32.NewProc("ReleasePseudoConsole")
 	procInitializeProcThreadAttributeList = k32.NewProc("InitializeProcThreadAttributeList")
 	procUpdateProcThreadAttribute         = k32.NewProc("UpdateProcThreadAttribute")
 	procDeleteProcThreadAttributeList     = k32.NewProc("DeleteProcThreadAttributeList")
 	procCreateProcessW                    = k32.NewProc("CreateProcessW")
+	procResumeThread                      = k32.NewProc("ResumeThread")
+	procCancelIoEx                        = k32.NewProc("CancelIoEx")
 	procGetStdHandle                      = k32.NewProc("GetStdHandle")
 	procGetConsoleMode                    = k32.NewProc("GetConsoleMode")
 	procSetConsoleMode                    = k32.NewProc("SetConsoleMode")
 	procWaitForSingleObject               = k32.NewProc("WaitForSingleObject")
 )
+
+func hasReleasePseudoConsole() bool {
+	return procReleasePseudoConsole.Find() == nil
+}
 
 const (
 	procThreadAttributePseudoConsole = 0x00020016
@@ -55,10 +63,15 @@ type startupInfoEx struct {
 	AttributeList unsafe.Pointer
 }
 
-// RunWrapped executes cmdArgs inside a Windows ConPTY pseudo-console, applying
-// live Arabic BiDi + shaping to output lines while keeping interactive TUI controls intact.
-func RunWrapped(ctx context.Context, cmdArgs []string, agyDir string) (int, error) {
-	return RunWithIO(ctx, cmdArgs, agyDir, os.Stdin, os.Stdout, true)
+// RunOptions configures ConPTY wrapping and BiDi filtering behavior.
+type RunOptions struct {
+	BidiTransform bool
+}
+
+// RunWrappedWithOptions executes cmdArgs inside a Windows ConPTY pseudo-console
+// with explicit RunOptions.
+func RunWrappedWithOptions(ctx context.Context, cmdArgs []string, agyDir string, opts RunOptions) (int, error) {
+	return runWithIOOptions(ctx, cmdArgs, agyDir, os.Stdin, os.Stdout, true, opts)
 }
 
 // RunWithIO executes cmdArgs inside ConPTY using caller-supplied I/O streams.
@@ -72,6 +85,18 @@ func RunWithIO(
 	stdout io.Writer,
 	useHostConsole bool,
 ) (int, error) {
+	return runWithIOOptions(ctx, cmdArgs, agyDir, stdin, stdout, useHostConsole, RunOptions{BidiTransform: true})
+}
+
+func runWithIOOptions(
+	ctx context.Context,
+	cmdArgs []string,
+	agyDir string,
+	stdin io.Reader,
+	stdout io.Writer,
+	useHostConsole bool,
+	opts RunOptions,
+) (int, error) {
 	if len(cmdArgs) == 0 {
 		return 1, fmt.Errorf("missing command to run")
 	}
@@ -81,10 +106,20 @@ func RunWithIO(
 		return 1, fmt.Errorf("find %q: %w", cmdArgs[0], err)
 	}
 
+	lowerExe := strings.ToLower(exePath)
+	isBatch := strings.HasSuffix(lowerExe, ".bat") || strings.HasSuffix(lowerExe, ".cmd")
+
 	var argParts []string
 	argParts = append(argParts, syscall.EscapeArg(exePath))
 	for _, a := range cmdArgs[1:] {
+		if isBatch && strings.ContainsAny(a, "&|<>^%!\r\n") {
+			return 1, fmt.Errorf("unsafe cmd.exe metacharacter in argument for batch target %q", exePath)
+		}
 		argParts = append(argParts, syscall.EscapeArg(a))
+	}
+	appNamePtr, err := syscall.UTF16PtrFromString(exePath)
+	if err != nil {
+		return 1, fmt.Errorf("encode executable path: %w", err)
 	}
 	cmdLinePtr, err := syscall.UTF16PtrFromString(strings.Join(argParts, " "))
 	if err != nil {
@@ -150,7 +185,10 @@ func RunWithIO(
 		_ = syscall.CloseHandle(hOutRead)
 		return 1, fmt.Errorf("InitializeProcThreadAttributeList: %w", err)
 	}
-	defer procDeleteProcThreadAttributeList.Call(uintptr(unsafe.Pointer(&attrBuf[0])))
+	defer func() {
+		_, _, _ = procDeleteProcThreadAttributeList.Call(uintptr(unsafe.Pointer(&attrBuf[0])))
+		runtime.KeepAlive(attrBuf)
+	}()
 
 	if ok, _, err := procUpdateProcThreadAttribute.Call(
 		uintptr(unsafe.Pointer(&attrBuf[0])),
@@ -167,6 +205,17 @@ func RunWithIO(
 		return 1, fmt.Errorf("UpdateProcThreadAttribute: %w", err)
 	}
 
+	hJob, jobErr := createKillOnCloseJob()
+	if jobErr != nil {
+		_, _, _ = procClosePseudoConsole.Call(hPC)
+		_ = syscall.CloseHandle(hInWrite)
+		_ = syscall.CloseHandle(hOutRead)
+		return 1, jobErr
+	}
+	defer func() {
+		_ = closeJobObject(hJob)
+	}()
+
 	var siEx startupInfoEx
 	siEx.StartupInfo.Cb = uint32(unsafe.Sizeof(siEx))
 	siEx.StartupInfo.Flags = syscall.STARTF_USESTDHANDLES
@@ -174,17 +223,18 @@ func RunWithIO(
 
 	var pi syscall.ProcessInformation
 	ok, _, procErr := procCreateProcessW.Call(
-		0,
+		uintptr(unsafe.Pointer(appNamePtr)),
 		uintptr(unsafe.Pointer(cmdLinePtr)),
 		0,
 		0,
 		0,
-		extendedStartupInfoPresent,
+		extendedStartupInfoPresent|createSuspended,
 		0,
 		0,
 		uintptr(unsafe.Pointer(&siEx)),
 		uintptr(unsafe.Pointer(&pi)),
 	)
+	runtime.KeepAlive(appNamePtr)
 	runtime.KeepAlive(attrBuf)
 	runtime.KeepAlive(cmdLinePtr)
 
@@ -194,8 +244,22 @@ func RunWithIO(
 		_ = syscall.CloseHandle(hOutRead)
 		return 1, fmt.Errorf("CreateProcessW(%s): %w", exePath, procErr)
 	}
+	if err := assignProcessToJob(hJob, pi.Process); err != nil {
+		_ = syscall.TerminateProcess(pi.Process, 1)
+		_ = syscall.CloseHandle(pi.Thread)
+		_ = syscall.CloseHandle(pi.Process)
+		_, _, _ = procClosePseudoConsole.Call(hPC)
+		_ = syscall.CloseHandle(hInWrite)
+		_ = syscall.CloseHandle(hOutRead)
+		return 1, err
+	}
+	_, _, _ = procResumeThread.Call(uintptr(pi.Thread))
 	_ = syscall.CloseHandle(pi.Thread)
 	defer syscall.CloseHandle(pi.Process)
+
+	if hasReleasePseudoConsole() {
+		_, _, _ = procReleasePseudoConsole.Call(hPC)
+	}
 
 	if useHostConsole {
 		restoreConsole := setupHostConsoleModes()
@@ -206,6 +270,9 @@ func RunWithIO(
 	inFile := os.NewFile(uintptr(hInWrite), "conpty-in")
 
 	filter := bidi.NewStreamFilter(cols, stdout)
+	if !opts.BidiTransform {
+		filter.SetPassthrough(true)
+	}
 
 	chunkCh := make(chan []byte, 64)
 	go func() {
@@ -248,7 +315,11 @@ func RunWithIO(
 				idleTimer.Reset(8 * time.Millisecond)
 
 			case <-idleTimer.C:
+				_ = filter.Tick(time.Now())
 				_ = filter.FlushPartial(false)
+				if filter.HasPendingWork() {
+					idleTimer.Reset(8 * time.Millisecond)
+				}
 			}
 		}
 	}()
@@ -258,6 +329,12 @@ func RunWithIO(
 		go forwardHostStdin(stopCh, inFile, filter, agyDir)
 	} else if stdin != nil {
 		go func() {
+			if f, ok := stdin.(*os.File); ok {
+				go func() {
+					<-stopCh
+					_, _, _ = procCancelIoEx.Call(f.Fd(), 0)
+				}()
+			}
 			_, _ = io.Copy(inFile, stdin)
 		}()
 	}
@@ -285,10 +362,27 @@ func RunWithIO(
 
 	close(stopCh)
 	_ = inFile.Close()
-	// Closing hPC signals EOF on hOutRead once ConPTY finishes draining buffered child output.
-	_, _, _ = procClosePseudoConsole.Call(hPC)
+	// Call ClosePseudoConsole on a separate goroutine from the outR drainer so
+	// pre-Win11 24H2 builds cannot deadlock while flushing the output pipe.
+	closeDone := make(chan struct{})
+	go func() {
+		_, _, _ = procClosePseudoConsole.Call(hPC)
+		close(closeDone)
+	}()
 
-	<-outDone
+	select {
+	case <-closeDone:
+	case <-time.After(2 * time.Second):
+	}
+
+	select {
+	case <-outDone:
+	case <-time.After(2 * time.Second):
+		_, _, _ = procCancelIoEx.Call(uintptr(hOutRead), 0)
+		_ = outFile.Close()
+		<-outDone
+		return int(exitCode), nil
+	}
 	_ = outFile.Close()
 
 	return int(exitCode), nil
@@ -332,8 +426,19 @@ func setupHostConsoleModes() func() {
 
 func forwardHostStdin(stopCh <-chan struct{}, dst *os.File, filter *bidi.StreamFilter, agyDir string) {
 	hIn, _, _ := procGetStdHandle.Call(stdInputHandle)
-	isConsole := hIn != 0 && hIn != uintptr(syscall.InvalidHandle)
+	var mode uint32
+	isConsole := hIn != 0 && hIn != uintptr(syscall.InvalidHandle) && func() bool {
+		r, _, _ := procGetConsoleMode.Call(hIn, uintptr(unsafe.Pointer(&mode)))
+		return r != 0
+	}()
+	if hIn != 0 && hIn != uintptr(syscall.InvalidHandle) {
+		go func() {
+			<-stopCh
+			_, _, _ = procCancelIoEx.Call(hIn, 0)
+		}()
+	}
 
+	var copyInFlight atomic.Bool
 	buf := make([]byte, 4096)
 	for {
 		select {
@@ -353,7 +458,12 @@ func forwardHostStdin(stopCh <-chan struct{}, dst *os.File, filter *bidi.StreamF
 		if n > 0 {
 			chunk := buf[:n]
 			if containsCtrlY(chunk) {
-				go copyLatestAssistantToClipboard(agyDir, filter)
+				if copyInFlight.CompareAndSwap(false, true) {
+					go func() {
+						defer copyInFlight.Store(false)
+						copyLatestAssistantToClipboard(agyDir, filter)
+					}()
+				}
 				chunk = stripCtrlY(chunk)
 			}
 			if len(chunk) > 0 {
@@ -369,34 +479,95 @@ func forwardHostStdin(stopCh <-chan struct{}, dst *os.File, filter *bidi.StreamF
 }
 
 func containsCtrlY(b []byte) bool {
-	if bytes.IndexByte(b, 0x19) >= 0 {
-		return true
+	for i := 0; i < len(b); i++ {
+		if _, ok := matchCtrlYSeq(b, i); ok {
+			return true
+		}
 	}
-	// Windows Terminal win32-input-mode Ctrl+Y keydown: \x1b[89;...;25;1;..._
-	return bytes.Contains(b, []byte("\x1b[89;")) && bytes.Contains(b, []byte(";25;1;"))
+	return false
 }
 
 func stripCtrlY(b []byte) []byte {
 	out := make([]byte, 0, len(b))
-	i := 0
-	for i < len(b) {
-		if b[i] == 0x19 {
-			i++
+	for i := 0; i < len(b); {
+		if end, ok := matchCtrlYSeq(b, i); ok {
+			i = end
 			continue
-		}
-		// Strip Windows Terminal win32-input-mode Ctrl+Y sequences (\x1b[89;...;25;1;..._)
-		// without dropping adjacent keystrokes bundled in the same read buffer.
-		if bytes.HasPrefix(b[i:], []byte("\x1b[89;")) {
-			end := bytes.IndexByte(b[i:], '_')
-			if end >= 0 && bytes.Contains(b[i:i+end+1], []byte(";25;1;")) {
-				i += end + 1
-				continue
-			}
 		}
 		out = append(out, b[i])
 		i++
 	}
 	return out
+}
+
+// matchCtrlYSeq matches layout-independent Ctrl+Y in:
+//  1. Legacy VT: raw 0x19
+//  2. Windows Terminal win32-input-mode: CSI Vk;Sc;Uc;Kd;Cs;Rc_ (Vk=89, Kd=1, Ctrl & !AltGr)
+//  3. Kitty CSI u: CSI code[:shifted[:base]];mod u (Ctrl & !Alt, base=121 or code=121)
+func matchCtrlYSeq(b []byte, i int) (int, bool) {
+	if b[i] == 0x19 {
+		return i + 1, true
+	}
+	if i+2 >= len(b) || b[i] != 0x1b || b[i+1] != '[' {
+		return 0, false
+	}
+
+	// Scan CSI parameters up to final byte (0x40..0x7E)
+	j := i + 2
+	for j < len(b) && b[j] >= 0x20 && b[j] <= 0x3F {
+		j++
+	}
+	if j >= len(b) {
+		return 0, false
+	}
+	final := b[j]
+	params := string(b[i+2 : j])
+
+	switch final {
+	case '_': // win32-input-mode: Vk;Sc;Uc;Kd;Cs;Rc
+		parts := strings.Split(params, ";")
+		if len(parts) < 5 {
+			return 0, false
+		}
+		vk, err1 := strconv.Atoi(parts[0])
+		kd := 0
+		if parts[3] != "" {
+			kd, _ = strconv.Atoi(parts[3])
+		}
+		cs := 0
+		if parts[4] != "" {
+			cs, _ = strconv.Atoi(parts[4])
+		}
+		if err1 == nil && term.IsCtrlYWin32KeyEvent(uint32(kd), uint16(vk), uint32(cs)) {
+			return j + 1, true
+		}
+
+	case 'u': // Kitty CSI u: code[:shifted[:base]];mod
+		parts := strings.Split(params, ";")
+		if len(parts) < 2 {
+			return 0, false
+		}
+		mod, errMod := strconv.Atoi(parts[1])
+		if errMod != nil || mod < 1 {
+			return 0, false
+		}
+		m := mod - 1
+		hasCtrl := (m & 4) != 0
+		hasAlt := (m & 2) != 0
+		if !hasCtrl || hasAlt {
+			return 0, false
+		}
+		sub := strings.Split(parts[0], ":")
+		code, _ := strconv.Atoi(sub[0])
+		base := 0
+		if len(sub) >= 3 && sub[2] != "" {
+			base, _ = strconv.Atoi(sub[2])
+		}
+		if base == 121 || (base == 0 && code == 121) {
+			return j + 1, true
+		}
+	}
+	return 0, false
 }
 
 func copyLatestAssistantToClipboard(agyDir string, filter *bidi.StreamFilter) {

@@ -49,7 +49,13 @@ var arabicForms = map[rune][4]rune{
 	0x06A9: {0xFB8E, 0xFB8F, 0xFB90, 0xFB91}, // KEHEH
 	0x06AF: {0xFB92, 0xFB93, 0xFB94, 0xFB95}, // GAF
 	0x06CC: {0xFBFC, 0xFBFD, 0xFBFE, 0xFBFF}, // FARSI YEH
-	0x06D2: {0xFBAE, 0xFBAF, 0, 0},           // YEH BARREE
+	0x0679: {0xFB66, 0xFB67, 0xFB68, 0xFB69}, // TTEH (Urdu)
+	0x0688: {0xFB88, 0xFB89, 0, 0},           // DDAL (Urdu)
+	0x0691: {0xFB8C, 0xFB8D, 0, 0},           // RREH (Urdu)
+	0x06BA: {0xFB9E, 0xFB9F, 0, 0},           // NOON GHUNNA (Urdu)
+	0x06C1: {0xFBA6, 0xFBA7, 0xFBA8, 0xFBA9}, // HEH GOAL (Urdu)
+	0x06BE: {0xFBAA, 0xFBAB, 0xFBAC, 0xFBAD}, // HEH DOACHASHMEE (Urdu)
+	0x06D2: {0xFBAE, 0xFBAF, 0, 0},           // YEH BARREE (Urdu)
 }
 
 var lamAlefForms = map[rune][2]rune{
@@ -85,7 +91,7 @@ func IsAlreadyTerminalShaped(s string) bool {
 	for _, r := range s {
 		if (r >= 0xFB50 && r <= 0xFDFF) || (r >= 0xFE70 && r <= 0xFEFF) {
 			presCount++
-		} else if r >= 0x0621 && r <= 0x064A {
+		} else if IsArabicRune(r) && !IsArabicCombining(r) {
 			stdCount++
 		}
 	}
@@ -99,23 +105,31 @@ type arabicCluster struct {
 	alefRune    rune
 	acceptsPrev bool
 	joinsNext   bool
+	stripped    bool
 	shaped      rune
 }
 
-// ShapeArabicVisual converts a logical Arabic word or run into visually ordered
-// Unicode Presentation Forms (including 1-cell Lam-Alef ligatures), keeping
-// combining Harakat/Shadda marks attached immediately after their visual base glyph.
-func ShapeArabicVisual(logicalRun string) string {
-	if logicalRun == "" || HasPresentationForms(logicalRun) {
-		return logicalRun
-	}
-
+// shapeArabicClusters shapes a logical Arabic/Persian/Urdu run into clusters
+// in logical order, handling Lam-Alef with intervening Harakat, ZWNJ (U+200C),
+// and ZWJ (U+200D).
+func shapeArabicClusters(logicalRun string) []arabicCluster {
 	clusters := make([]arabicCluster, 0, len(logicalRun))
 	for _, r := range logicalRun {
 		if IsArabicCombining(r) {
-			if len(clusters) > 0 {
-				clusters[len(clusters)-1].marks = append(clusters[len(clusters)-1].marks, r)
+			for j := len(clusters) - 1; j >= 0; j-- {
+				if !clusters[j].stripped {
+					clusters[j].marks = append(clusters[j].marks, r)
+					break
+				}
 			}
+			continue
+		}
+		if r == 0x200C { // ZWNJ: Non_Joining, breaks join, stripped in compat-visual
+			clusters = append(clusters, arabicCluster{base: r, stripped: true})
+			continue
+		}
+		if r == 0x200D { // ZWJ: Join_Causing, forces join, stripped in compat-visual
+			clusters = append(clusters, arabicCluster{base: r, acceptsPrev: true, joinsNext: true, stripped: true})
 			continue
 		}
 
@@ -141,6 +155,9 @@ func ShapeArabicVisual(logicalRun string) string {
 
 	n := len(clusters)
 	for i := 0; i < n; i++ {
+		if clusters[i].stripped {
+			continue
+		}
 		prevConnects := i > 0 && clusters[i-1].joinsNext && clusters[i].acceptsPrev
 		nextConnects := i+1 < n && clusters[i].joinsNext && clusters[i+1].acceptsPrev
 
@@ -178,10 +195,23 @@ func ShapeArabicVisual(logicalRun string) string {
 
 		clusters[i].shaped = MirrorBracketRune(clusters[i].base)
 	}
+	return clusters
+}
 
+// ShapeArabicVisual converts a logical Arabic word or run into visually ordered
+// Unicode Presentation Forms (including 1-cell Lam-Alef ligatures), keeping
+// combining Harakat/Shadda marks attached immediately after their visual base glyph.
+func ShapeArabicVisual(logicalRun string) string {
+	if logicalRun == "" || HasPresentationForms(logicalRun) {
+		return logicalRun
+	}
+	clusters := shapeArabicClusters(logicalRun)
 	var b strings.Builder
 	b.Grow(len(logicalRun) * 2)
-	for i := n - 1; i >= 0; i-- {
+	for i := len(clusters) - 1; i >= 0; i-- {
+		if clusters[i].stripped {
+			continue
+		}
 		b.WriteRune(clusters[i].shaped)
 		for _, m := range clusters[i].marks {
 			b.WriteRune(m)

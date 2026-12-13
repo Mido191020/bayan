@@ -53,8 +53,14 @@ jobs:
           CGO_ENABLED: "1"
         run: |
           go test -race -count=1 ./...
+          go test -fuzz=FuzzStreamFilter -fuzztime=3s ./internal/bidi
           go test -fuzz=FuzzTransformANSILine -fuzztime=3s ./internal/bidi
+          go test -fuzz=FuzzShapeArabicVisual -fuzztime=3s ./internal/bidi
           go test -fuzz=FuzzRenderTerminalMarkdown -fuzztime=3s ./internal/bidi
+          go test -fuzz=FuzzLogicalClipboard -fuzztime=3s ./internal/sanitize
+
+      - name: Run isolated 2D VT oracle (test/vtharness)
+        run: cd test/vtharness && go test -v -count=1 ./...
 
       - name: Build binary
         shell: bash

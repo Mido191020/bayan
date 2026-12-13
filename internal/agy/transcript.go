@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 
@@ -51,21 +52,34 @@ func LoadConversation(agyDir, conversationID string) (*ConversationView, error) 
 		return nil, fmt.Errorf("invalid conversation id: %q", conversationID)
 	}
 
-	tPath, isFull, ok := ResolveTranscriptPath(agyDir, conversationID)
-	if !ok {
-		return nil, os.ErrNotExist
-	}
-
-	info, err := os.Stat(tPath)
+	root, err := os.OpenRoot(agyDir)
 	if err != nil {
 		return nil, err
 	}
+	defer root.Close()
 
-	f, err := os.Open(tPath)
+	relFull := filepath.Join("brain", conversationID, ".system_generated", "logs", "transcript_full.jsonl")
+	relCompact := filepath.Join("brain", conversationID, ".system_generated", "logs", "transcript.jsonl")
+
+	relPath := relFull
+	isFull := true
+	info, err := root.Stat(relFull)
+	if err != nil || info.IsDir() {
+		relPath = relCompact
+		isFull = false
+		info, err = root.Stat(relCompact)
+		if err != nil || info.IsDir() {
+			return nil, os.ErrNotExist
+		}
+	}
+
+	f, err := root.Open(relPath)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
+
+	tPath := filepath.Join(agyDir, relPath)
 
 	view := &ConversationView{
 		ID:          conversationID,
@@ -174,7 +188,7 @@ func LoadConversation(agyDir, conversationID string) (*ConversationView, error) 
 // ExtractUserPrompt extracts the clean user message from AGY's wrapped USER_INPUT payload.
 func ExtractUserPrompt(raw string) string {
 	if m := reUserRequestTag.FindStringSubmatch(raw); m != nil {
-		return strings.Trim(m[1], "\r\n")
+		return strings.Clone(strings.Trim(m[1], "\r\n"))
 	}
 	cleaned := reMetaBlock.ReplaceAllString(raw, "")
 	cleaned = reSettingsBlock.ReplaceAllString(cleaned, "")
@@ -191,7 +205,7 @@ func ExtractCodeBlocks(md string) []CodeBlock {
 	i := 0
 	for i < len(lines) {
 		trimmed := strings.TrimSpace(lines[i])
-		ch, minLen, lang, ok := parseFenceStart(trimmed)
+		ch, minLen, lang, ok := bidi.ParseFenceStart(trimmed)
 		if !ok {
 			i++
 			continue
@@ -199,7 +213,7 @@ func ExtractCodeBlocks(md string) []CodeBlock {
 		i++
 		var codeLines []string
 		for i < len(lines) {
-			if isFenceEnd(strings.TrimSpace(lines[i]), ch, minLen) {
+			if bidi.IsFenceEnd(strings.TrimSpace(lines[i]), ch, minLen) {
 				i++
 				break
 			}
@@ -212,46 +226,6 @@ func ExtractCodeBlocks(md string) []CodeBlock {
 		})
 	}
 	return blocks
-}
-
-func parseFenceStart(trimmed string) (byte, int, string, bool) {
-	if len(trimmed) < 3 {
-		return 0, 0, "", false
-	}
-	ch := trimmed[0]
-	if ch != '`' && ch != '~' {
-		return 0, 0, "", false
-	}
-	count := 0
-	for count < len(trimmed) && trimmed[count] == ch {
-		count++
-	}
-	if count < 3 {
-		return 0, 0, "", false
-	}
-	rest := strings.TrimSpace(trimmed[count:])
-	if ch == '`' && strings.ContainsRune(rest, '`') {
-		return 0, 0, "", false
-	}
-	lang := rest
-	if idx := strings.IndexAny(lang, " \t"); idx >= 0 {
-		lang = lang[:idx]
-	}
-	return ch, count, lang, true
-}
-
-func isFenceEnd(trimmed string, ch byte, minLen int) bool {
-	if len(trimmed) < minLen {
-		return false
-	}
-	count := 0
-	for count < len(trimmed) && trimmed[count] == ch {
-		count++
-	}
-	if count < minLen {
-		return false
-	}
-	return strings.TrimSpace(trimmed[count:]) == ""
 }
 
 func summarizeToolCalls(raw []rawToolCall) []ToolCallSummary {

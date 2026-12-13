@@ -15,10 +15,11 @@ import (
 	"github.com/Mido191020/bayan/internal/bidi"
 	"github.com/Mido191020/bayan/internal/pty"
 	"github.com/Mido191020/bayan/internal/term"
+	"github.com/Mido191020/bayan/internal/termcap"
 	"github.com/Mido191020/bayan/internal/tui"
 )
 
-var version = "v0.3.1"
+var version = "v0.4.0"
 
 func main() {
 	term.InitConsole()
@@ -52,6 +53,15 @@ func main() {
 		case "init":
 			runInit(os.Args[2:])
 			return
+		case "doctor":
+			runDoctor(os.Args[2:])
+			return
+		default:
+			if !strings.HasPrefix(os.Args[1], "-") {
+				fmt.Fprintf(os.Stderr, "bayan: unknown subcommand %q\n\n", os.Args[1])
+				printUsageTo(os.Stderr)
+				os.Exit(2)
+			}
 		}
 	}
 
@@ -75,7 +85,11 @@ func hasWatchOnlyFlag(args []string) bool {
 }
 
 func printUsage() {
-	fmt.Printf(`bayan %s — Single-Window ConPTY Arabic Fix, Live TUI & PowerShell Filter
+	printUsageTo(os.Stdout)
+}
+
+func printUsageTo(w io.Writer) {
+	fmt.Fprintf(w, `bayan %s — Single-Window ConPTY Arabic Fix, Live TUI & PowerShell Filter
 
 Usage:
   bayan agy [agy args...]          Run agy IN PLACE inside a single PowerShell window (ConPTY + Ctrl+Y copy)
@@ -86,10 +100,15 @@ Usage:
   bayan render [flags] [file|-]    Render a Markdown/text file or stdin with BiDi
   bayan demo [--width N]           Run the 6 mixed Arabic/SQL/Windows-path test cases
   bayan init pwsh                  Print PowerShell $PROFILE setup snippet
+  bayan doctor                     Diagnose Windows Terminal font, codepage, and ConPTY setup
   bayan --version                  Print version and exit
 
 In-Place ConPTY Hotkeys (bayan agy / bayan run):
   Ctrl+Y                           Copy latest AGY response (100%% clean logical Markdown) to Clipboard
+
+BiDi Mode & Accessibility Flags (agy, run, render, last, watch):
+  --bidi-mode <auto|force|off>     Override BiDi mode (CLI > BAYAN_BIDI_MODE > passive auto)
+  --accessible                     Raw logical passthrough for screen readers (NVDA / Narrator)
 
 Watch Flags:
   -c, --conversation <id>          Watch a specific AGY conversation ID
@@ -105,12 +124,55 @@ Last Flags:
 `, version)
 }
 
+func extractBidiFlags(args []string) (bidiMode string, accessible bool, rest []string) {
+	rest = make([]string, 0, len(args))
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if a == "--" {
+			rest = append(rest, args[i:]...)
+			break
+		}
+		switch {
+		case a == "--accessible":
+			accessible = true
+		case strings.HasPrefix(a, "--accessible="):
+			val := strings.TrimPrefix(a, "--accessible=")
+			accessible = val == "" || val == "1" || strings.EqualFold(val, "true")
+		case a == "--bidi-mode" && i+1 < len(args):
+			i++
+			bidiMode = args[i]
+		case strings.HasPrefix(a, "--bidi-mode="):
+			bidiMode = strings.TrimPrefix(a, "--bidi-mode=")
+		default:
+			rest = append(rest, a)
+		}
+	}
+	return bidiMode, accessible, rest
+}
+
+func resolveBidiOrExit(bidiMode string, accessible bool) termcap.Resolution {
+	if bidiMode != "" {
+		switch strings.ToLower(strings.TrimSpace(bidiMode)) {
+		case "auto", "force", "off":
+		default:
+			fmt.Fprintf(os.Stderr, "bayan: invalid --bidi-mode %q (must be auto, force, or off)\n", bidiMode)
+			os.Exit(2)
+		}
+	}
+	return termcap.Resolve(bidiMode, accessible)
+}
+
 func runAGY(args []string) {
+	bidiMode, accessible, agyArgs := extractBidiFlags(args)
+	res := resolveBidiOrExit(bidiMode, accessible)
+
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM)
 	defer cancel()
 
-	cmdArgs := append([]string{"agy"}, args...)
-	code, err := pty.RunWrapped(ctx, cmdArgs, resolveAGYDir(""))
+	cmdArgs := append([]string{"agy"}, agyArgs...)
+	code, err := pty.RunWrappedWithOptions(ctx, cmdArgs, resolveAGYDir(""), pty.RunOptions{
+		BidiTransform: res.Transform,
+	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error running wrapped agy: %v\n", err)
 		os.Exit(1)
@@ -120,20 +182,29 @@ func runAGY(args []string) {
 
 func runWrappedCmd(args []string) {
 	fs := flag.NewFlagSet("run", flag.ExitOnError)
-	var agyDir string
+	var (
+		agyDir     string
+		bidiMode   string
+		accessible bool
+	)
 	fs.StringVar(&agyDir, "agy-dir", "", "Path to AGY data directory (used for Ctrl+Y lossless copy)")
+	fs.StringVar(&bidiMode, "bidi-mode", "", "BiDi mode: auto, force, or off")
+	fs.BoolVar(&accessible, "accessible", false, "Raw logical passthrough for screen readers")
 	_ = fs.Parse(args)
+
+	res := resolveBidiOrExit(bidiMode, accessible)
 
 	cmdArgs := fs.Args()
 	if len(cmdArgs) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: bayan run [--agy-dir <dir>] <command> [args...]")
+		fmt.Fprintln(os.Stderr, "usage: bayan run [--bidi-mode=auto|force|off] [--accessible] [--agy-dir <dir>] <command> [args...]")
 		os.Exit(1)
 	}
-
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM)
 	defer cancel()
 
-	code, err := pty.RunWrapped(ctx, cmdArgs, resolveAGYDir(agyDir))
+	code, err := pty.RunWrappedWithOptions(ctx, cmdArgs, resolveAGYDir(agyDir), pty.RunOptions{
+		BidiTransform: res.Transform,
+	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error running %q: %v\n", cmdArgs[0], err)
 		os.Exit(1)
@@ -144,16 +215,25 @@ func runWrappedCmd(args []string) {
 func runWatch(args []string) {
 	fs := flag.NewFlagSet("watch", flag.ExitOnError)
 	var (
-		agyDir    string
-		convID    string
-		convShort string
-		raw       bool
+		agyDir     string
+		convID     string
+		convShort  string
+		raw        bool
+		bidiMode   string
+		accessible bool
 	)
 	fs.StringVar(&agyDir, "agy-dir", "", "Path to AGY data directory")
 	fs.StringVar(&convID, "conversation", "", "Conversation ID")
 	fs.StringVar(&convShort, "c", "", "Short alias for --conversation")
 	fs.BoolVar(&raw, "raw", false, "Start with BiDi disabled")
+	fs.StringVar(&bidiMode, "bidi-mode", "", "BiDi mode: auto, force, or off")
+	fs.BoolVar(&accessible, "accessible", false, "Raw logical passthrough for screen readers")
 	_ = fs.Parse(args)
+
+	res := resolveBidiOrExit(bidiMode, accessible)
+	if !raw && !res.Transform {
+		raw = true
+	}
 
 	if convID == "" {
 		convID = convShort
@@ -176,14 +256,16 @@ func runWatch(args []string) {
 func runLast(args []string) {
 	fs := flag.NewFlagSet("last", flag.ExitOnError)
 	var (
-		agyDir    string
-		convID    string
-		convShort string
-		count     int
-		width     int
-		doCopy    bool
-		raw       bool
-		noColor   bool
+		agyDir     string
+		convID     string
+		convShort  string
+		count      int
+		width      int
+		doCopy     bool
+		raw        bool
+		noColor    bool
+		bidiMode   string
+		accessible bool
 	)
 	fs.StringVar(&agyDir, "agy-dir", "", "Path to AGY data directory")
 	fs.StringVar(&convID, "conversation", "", "Conversation ID")
@@ -193,14 +275,30 @@ func runLast(args []string) {
 	fs.BoolVar(&doCopy, "copy", false, "Copy latest turn Markdown to Windows Clipboard")
 	fs.BoolVar(&raw, "raw", false, "Disable BiDi shaping")
 	fs.BoolVar(&noColor, "no-color", false, "Disable ANSI colors")
+	fs.StringVar(&bidiMode, "bidi-mode", "", "BiDi mode: auto, force, or off")
+	fs.BoolVar(&accessible, "accessible", false, "Raw logical passthrough for screen readers")
 	_ = fs.Parse(args)
+
+	res := resolveBidiOrExit(bidiMode, accessible)
+	if !raw && !res.Transform {
+		raw = true
+	}
 
 	if convID == "" {
 		convID = convShort
 	}
-	if count <= 0 {
+	if convID != "" && !agy.IsValidConversationID(convID) {
+		fmt.Fprintf(os.Stderr, "error: invalid conversation id %q\n", convID)
+		os.Exit(2)
+	}
+	if count < 0 {
+		fmt.Fprintf(os.Stderr, "error: invalid -n %d (must be >= 1)\n", count)
+		os.Exit(2)
+	}
+	if count == 0 {
 		count = 1
 	}
+	opts := buildRenderOpts(width, raw, noColor)
 	agyDir = resolveAGYDir(agyDir)
 
 	if convID == "" {
@@ -254,7 +352,6 @@ func runLast(args []string) {
 		selected = nonEmpty[start:]
 	}
 
-	opts := buildRenderOpts(width, raw, noColor)
 	for idx, t := range selected {
 		if idx > 0 {
 			fmt.Println()
@@ -269,6 +366,12 @@ func runLast(args []string) {
 
 	if doCopy {
 		latest := selected[len(selected)-1]
+		for i := len(selected) - 1; i >= 0; i-- {
+			if selected[i].Role == "assistant" {
+				latest = selected[i]
+				break
+			}
+		}
 		if err := term.CopyToClipboard(latest.RawContent); err != nil {
 			fmt.Fprintf(os.Stderr, "warning: clipboard copy failed: %v\n", err)
 		} else {
@@ -280,14 +383,24 @@ func runLast(args []string) {
 func runRender(args []string) {
 	fs := flag.NewFlagSet("render", flag.ExitOnError)
 	var (
-		width   int
-		raw     bool
-		noColor bool
+		width      int
+		raw        bool
+		noColor    bool
+		bidiMode   string
+		accessible bool
 	)
 	fs.IntVar(&width, "width", 0, "Wrap width")
 	fs.BoolVar(&raw, "raw", false, "Disable BiDi shaping")
 	fs.BoolVar(&noColor, "no-color", false, "Disable ANSI colors")
+	fs.StringVar(&bidiMode, "bidi-mode", "", "BiDi mode: auto, force, or off")
+	fs.BoolVar(&accessible, "accessible", false, "Raw logical passthrough for screen readers")
 	_ = fs.Parse(args)
+
+	res := resolveBidiOrExit(bidiMode, accessible)
+	if !raw && !res.Transform {
+		raw = true
+	}
+	opts := buildRenderOpts(width, raw, noColor)
 
 	var rawBytes []byte
 	var err error
@@ -296,9 +409,18 @@ func runRender(args []string) {
 		target = fs.Arg(0)
 	}
 
+	const maxRenderBytes = 32 * 1024 * 1024
 	if target == "-" {
-		rawBytes, err = io.ReadAll(os.Stdin)
+		rawBytes, err = io.ReadAll(io.LimitReader(os.Stdin, maxRenderBytes+1))
+		if err == nil && len(rawBytes) > maxRenderBytes {
+			fmt.Fprintf(os.Stderr, "error: stdin exceeds %d MiB limit\n", maxRenderBytes/(1024*1024))
+			os.Exit(2)
+		}
 	} else {
+		if info, statErr := os.Stat(target); statErr == nil && info.Size() > maxRenderBytes {
+			fmt.Fprintf(os.Stderr, "error: file %q exceeds %d MiB limit\n", target, maxRenderBytes/(1024*1024))
+			os.Exit(2)
+		}
 		rawBytes, err = os.ReadFile(target)
 	}
 	if err != nil {
@@ -307,7 +429,6 @@ func runRender(args []string) {
 	}
 
 	text := strings.TrimPrefix(string(rawBytes), "\uFEFF")
-	opts := buildRenderOpts(width, raw, noColor)
 	out := bidi.RenderTerminalMarkdown(text, opts)
 	fmt.Println(out)
 }
@@ -357,19 +478,20 @@ func runInit(args []string) {
 		exePath = filepath.Clean(exePath)
 	}
 
+	psQuoted := "'" + strings.ReplaceAll(exePath, "'", "''") + "'"
 	fmt.Printf(`# === bayan PowerShell Integration (add to your $PROFILE) ===
 [Console]::InputEncoding  = [System.Text.UTF8Encoding]::new($false)
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 $OutputEncoding           = [System.Text.UTF8Encoding]::new($false)
 
-function bayan { & %q @args }
-function agy-rtl { & %q agy @args }
+function bayan { & %s @args }
+function agy-rtl { & %s agy @args }
 # Optional: wrap 'agy' itself automatically in single-window ConPTY RTL mode:
-# function agy { & %q agy @args }
-function Out-Bayan { $input | Out-String | & %q render - }
+# function agy { & %s agy @args }
+function Out-Bayan { $input | Out-String | & %s render - }
 Set-Alias -Name bay -Value Out-Bayan
 # ============================================================
-`, exePath, exePath, exePath, exePath)
+`, psQuoted, psQuoted, psQuoted, psQuoted)
 }
 
 func resolveAGYDir(override string) string {
@@ -385,6 +507,10 @@ func resolveAGYDir(override string) string {
 }
 
 func buildRenderOpts(widthFlag int, raw, noColor bool) bidi.Options {
+	if widthFlag < 0 {
+		fmt.Fprintf(os.Stderr, "error: invalid --width %d (must be >= 0)\n", widthFlag)
+		os.Exit(2)
+	}
 	w := widthFlag
 	if w <= 0 {
 		cols, _ := term.TerminalSize()

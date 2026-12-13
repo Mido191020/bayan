@@ -2,11 +2,13 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestBuildRenderOptsDefaultsAndFlags(t *testing.T) {
@@ -90,6 +92,21 @@ func TestCLISubcommandsEndToEnd(t *testing.T) {
 		}
 	})
 
+	t.Run("render_bidi_mode_off_and_accessible", func(t *testing.T) {
+		for _, flagArg := range []string{"--bidi-mode=off", "--accessible"} {
+			cmd := exec.Command(bin, "render", flagArg, "-")
+			cmd.Stdin = strings.NewReader("مرحبا")
+			var stdout bytes.Buffer
+			cmd.Stdout = &stdout
+			if err := cmd.Run(); err != nil {
+				t.Fatalf("render %s failed: %v", flagArg, err)
+			}
+			if strings.TrimSpace(stdout.String()) != "مرحبا" {
+				t.Fatalf("render %s altered logical input: %q", flagArg, stdout.String())
+			}
+		}
+	})
+
 	t.Run("demo", func(t *testing.T) {
 		out, err := exec.Command(bin, "demo", "--no-color", "--width", "80").CombinedOutput()
 		if err != nil {
@@ -97,6 +114,37 @@ func TestCLISubcommandsEndToEnd(t *testing.T) {
 		}
 		if !strings.Contains(string(out), "Daily_Progress_Log.md") {
 			t.Fatalf("expected demo output to contain Daily_Progress_Log.md, got: %q", string(out))
+		}
+	})
+
+	t.Run("flag_validation_before_stdin", func(t *testing.T) {
+		cases := [][]string{
+			{"render", "--width=-5"},
+			{"render", "--bidi-mode=bogus"},
+			{"last", "-n", "-1"},
+			{"last", "--width=-5"},
+			{"run", "--bidi-mode=bogus", "cmd"},
+		}
+		for _, args := range cases {
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			pr, pw, pipeErr := os.Pipe()
+			if pipeErr != nil {
+				t.Fatalf("os.Pipe: %v", pipeErr)
+			}
+			cmd := exec.CommandContext(ctx, bin, args...)
+			cmd.Stdin = pr // OS pipe with no EOF; process must reject flags before reading stdin
+			err := cmd.Run()
+			_ = pw.Close()
+			_ = pr.Close()
+			timedOut := ctx.Err() != nil
+			cancel()
+			if timedOut {
+				t.Fatalf("bayan %v hung waiting on stdin", args)
+			}
+			exitErr, ok := err.(*exec.ExitError)
+			if !ok || exitErr.ExitCode() != 2 {
+				t.Fatalf("bayan %v expected exit code 2, got err=%v", args, err)
+			}
 		}
 	})
 }

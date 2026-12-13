@@ -3,11 +3,11 @@
 package term
 
 import (
-	"encoding/base64"
-	"fmt"
 	"os"
 	"strconv"
 	"time"
+
+	"github.com/Mido191020/bayan/internal/sanitize"
 )
 
 // InitConsole is a no-op on POSIX terminals.
@@ -25,11 +25,10 @@ func TerminalSize() (cols, rows int) {
 	return cols, rows
 }
 
-// CopyToClipboard emits an OSC 52 sequence on POSIX terminals.
+// CopyToClipboard sanitizes text via Layer-0 and emits an OSC 52 sequence on POSIX/WSL/SSH.
 func CopyToClipboard(text string) error {
-	encoded := base64.StdEncoding.EncodeToString([]byte(text))
-	_, err := fmt.Fprintf(os.Stdout, "\x1b]52;c;%s\x07", encoded)
-	return err
+	clean := sanitize.ForClipboard(text, false)
+	return writeOSC52(clean)
 }
 
 // Reader reads basic single-byte keyboard input on non-Windows systems.

@@ -16,10 +16,30 @@ func IsArabicRune(r rune) bool {
 		(r >= 0xFE70 && r <= 0xFEFF)
 }
 
+// IsHebrewRune reports whether r belongs to the Unicode Hebrew block (U+0590–U+05FF).
+func IsHebrewRune(r rune) bool {
+	return r >= 0x0590 && r <= 0x05FF
+}
+
+// IsRTLRune reports whether r belongs to an RTL script supported by bayan (Arabic or Hebrew).
+func IsRTLRune(r rune) bool {
+	return IsArabicRune(r) || IsHebrewRune(r)
+}
+
 // ContainsArabic reports whether s contains at least one Arabic rune.
 func ContainsArabic(s string) bool {
 	for _, r := range s {
 		if IsArabicRune(r) {
+			return true
+		}
+	}
+	return false
+}
+
+// ContainsRTL reports whether s contains at least one Arabic or Hebrew rune.
+func ContainsRTL(s string) bool {
+	for _, r := range s {
+		if IsRTLRune(r) {
 			return true
 		}
 	}
@@ -32,6 +52,7 @@ var (
 	reURLStrip        = regexp.MustCompile(`(?:https?|file)://\S+`)
 	reWinPathStrip    = regexp.MustCompile(`[A-Za-z]:\\\S+`)
 	reUnixPathStrip   = regexp.MustCompile(`(?:~|\.\.?)/\S+`)
+	reQuotedText      = regexp.MustCompile(`"[^"]*"|'[^']*'`)
 )
 
 // ClassifyDirection determines whether a prose block ("rtl" or "ltr") should be
@@ -53,7 +74,7 @@ func ClassifyDirection(raw string) string {
 	firstStrongArabic := false
 
 	for _, r := range stripped {
-		if IsArabicRune(r) {
+		if IsRTLRune(r) {
 			arCount++
 			if !firstStrongSet {
 				firstStrongSet = true
@@ -71,6 +92,12 @@ func ClassifyDirection(raw string) string {
 	}
 
 	if arCount > 0 && (firstStrongArabic || arCount*10 >= latCount*3) {
+		if !firstStrongArabic && latCount > 0 {
+			unquoted := reQuotedText.ReplaceAllString(stripped, " ")
+			if !ContainsRTL(unquoted) {
+				return "ltr"
+			}
+		}
 		return "rtl"
 	}
 	return "ltr"
@@ -88,15 +115,30 @@ var techTokenPatterns = []tokenPattern{
 		re:        regexp.MustCompile(`(?:https?|file)://[^\s<>"]+`),
 		trimPunct: true,
 	},
-	// 2. Windows paths: C:\Users\dev\Projects\my-project-os
+	// 2. Windows paths & UNC paths: C:\Users\..., \\server\share\folder
 	{
 		re:        regexp.MustCompile(`[A-Za-z]:\\[^\s<>()"'` + "`" + `]+`),
 		trimPunct: true,
 	},
-	// 3. Home/relative Unix paths: ~/Projects/my-project-os/Daily_Progress_Log.md
+	{
+		re:         regexp.MustCompile(`(?:^|\s)(\\\\[^\s<>()"'` + "`" + `]+)`),
+		skipPrefix: true,
+		trimPunct:  true,
+	},
+	// Signed negative numbers: -42.5, -1
+	{
+		re:         regexp.MustCompile(`(?:^|\s)(-[0-9]+(?:\.[0-9]+)?)`),
+		skipPrefix: true,
+	},
+	// 3. Home/relative/absolute Unix paths: ~/Projects/..., ./foo, /usr/local/bin/bayan
 	{
 		re:        regexp.MustCompile(`(?:~|\.\.?)/[^\s<>()"'` + "`" + `]+`),
 		trimPunct: true,
+	},
+	{
+		re:         regexp.MustCompile(`(?:^|\s)(/[A-Za-z0-9._-]+(?:/[^\s<>()"'` + "`" + `]+)+)`),
+		skipPrefix: true,
+		trimPunct:  true,
 	},
 	// 4. SQL / function calls with parentheses: FILTER (WHERE ...), COUNT(*), SUM(b.slots)
 	{
@@ -115,12 +157,23 @@ var techTokenPatterns = []tokenPattern{
 		re: regexp.MustCompile(`\b\d{4}-\d{2}-\d{2}(?:[T\s]\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:\d{2})?)?\b`),
 	},
 	{
+		re: regexp.MustCompile(`\b\d+(?:\.\d+)?%`),
+	},
+	{
 		re: regexp.MustCompile(`\b\d+\.\d+(?:\.\d+)*\b`),
 	},
 	// 8. CLI flags preceded by start-of-string or whitespace: --output-format, -p
 	{
 		re:         regexp.MustCompile(`(?:^|\s)(--?[A-Za-z][A-Za-z0-9_-]*)`),
 		skipPrefix: true,
+	},
+	// 9. SQL statements ending in ';'
+	{
+		re: regexp.MustCompile(`\b(?:SELECT|INSERT|UPDATE|DELETE|CREATE|ALTER|DROP|WITH)\b[\x20-\x7E]+?;`),
+	},
+	// 10. Single-line ASCII JSON objects / anchored regexes
+	{
+		re: regexp.MustCompile(`\{[\x20-\x7E]*?\}|\^[\x20-\x7E]+\$`),
 	},
 }
 
@@ -153,7 +206,7 @@ func findEarliestTechToken(s string, pos int) (absStart, absEnd int, found bool)
 		if aEnd <= aStart || ContainsArabic(s[aStart:aEnd]) {
 			continue
 		}
-		if bestStart == -1 || aStart < bestStart {
+		if bestStart == -1 || aStart < bestStart || (aStart == bestStart && aEnd > bestEnd) {
 			bestStart = aStart
 			bestEnd = aEnd
 		}

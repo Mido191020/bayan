@@ -4,12 +4,17 @@ package term
 
 import (
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"os"
+	"runtime"
 	"strings"
 	"syscall"
 	"time"
+	"unicode/utf16"
 	"unsafe"
+
+	"github.com/Mido191020/bayan/internal/sanitize"
 )
 
 var (
@@ -125,52 +130,79 @@ func queryScreenBuffer(handle uintptr) (cols, rows int, ok bool) {
 	return c, rows, true
 }
 
-// CopyToClipboard writes clean logical UTF-16 text to the Windows Clipboard.
+// CopyToClipboard sanitizes logical text via Layer-0 and writes it to the
+// Windows Clipboard (CF_UNICODETEXT) or OSC 52 when over SSH.
 func CopyToClipboard(text string) error {
-	normalized := strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\n", "\r\n")
-	utf16Slice, err := syscall.UTF16FromString(normalized)
-	if err != nil {
-		return fmt.Errorf("utf16 encode: %w", err)
+	clean := sanitize.ForClipboard(text, false)
+	if os.Getenv("SSH_TTY") != "" || os.Getenv("SSH_CONNECTION") != "" {
+		return writeOSC52(clean)
 	}
-	byteLen := uintptr(len(utf16Slice) * 2)
+	return writeWin32Clipboard(clean)
+}
+
+func writeWin32Clipboard(text string) error {
+	normalized := strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\n", "\r\n")
+	u16 := utf16.Encode([]rune(normalized))
+	u16 = append(u16, 0x0000)
+	byteLen := uintptr(len(u16)) * 2
 
 	hMem, _, allocErr := procGlobalAlloc.Call(gmemMoveable, byteLen)
 	if hMem == 0 {
-		return fmt.Errorf("GlobalAlloc: %w", allocErr)
+		return fmt.Errorf("GlobalAlloc(%d): %w", byteLen, allocErr)
 	}
+	owned := true
+	defer func() {
+		if owned {
+			_, _, _ = procGlobalFree.Call(hMem)
+		}
+	}()
 
 	ptr, _, lockErr := procGlobalLock.Call(hMem)
 	if ptr == 0 {
-		_, _, _ = procGlobalFree.Call(hMem)
 		return fmt.Errorf("GlobalLock: %w", lockErr)
 	}
-	_, _, _ = procRtlMoveMemory.Call(ptr, uintptr(unsafe.Pointer(&utf16Slice[0])), byteLen)
-	_, _, _ = procGlobalUnlock.Call(hMem)
+	_, _, _ = procRtlMoveMemory.Call(ptr, uintptr(unsafe.Pointer(&u16[0])), byteLen)
+	runtime.KeepAlive(u16)
 
+	if r1, _, unlockErr := procGlobalUnlock.Call(hMem); r1 == 0 {
+		if errno, ok := unlockErr.(syscall.Errno); ok && errno != 0 {
+			return fmt.Errorf("GlobalUnlock: %w", errno)
+		}
+	}
+
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+
+	const maxAttempts = 20
 	var opened bool
 	var openErr error
-	for attempt := 0; attempt < 5; attempt++ {
+	for i := 0; i < maxAttempts; i++ {
 		r, _, err := procOpenClipboard.Call(0)
 		if r != 0 {
 			opened = true
 			break
 		}
 		openErr = err
-		time.Sleep(15 * time.Millisecond)
+		time.Sleep(time.Duration(10*(i+1)) * time.Millisecond)
 	}
 	if !opened {
-		_, _, _ = procGlobalFree.Call(hMem)
-		return fmt.Errorf("OpenClipboard: %w", openErr)
+		return fmt.Errorf("OpenClipboard failed after %d attempts: %w", maxAttempts, openErr)
 	}
 	defer procCloseClipboard.Call()
 
-	_, _, _ = procEmptyClipboard.Call()
+	if r, _, err := procEmptyClipboard.Call(); r == 0 {
+		return fmt.Errorf("EmptyClipboard: %w", err)
+	}
+
 	r, _, setErr := procSetClipboardData.Call(cfUnicodeText, hMem)
 	if r == 0 {
-		_, _, _ = procGlobalFree.Call(hMem)
+		if setErr == nil {
+			setErr = errors.New("unknown Win32 error")
+		}
 		return fmt.Errorf("SetClipboardData: %w", setErr)
 	}
-	// Ownership of hMem transfers to Windows once SetClipboardData succeeds.
+	// Ownership of hMem transferred to Windows; never GlobalFree after success.
+	owned = false
 	return nil
 }
 
@@ -259,7 +291,11 @@ func (rd *Reader) PollEvent(timeoutMs uint32) (Event, bool) {
 		}
 		vk := binary.LittleEndian.Uint16(rec.Event[6:8])
 		uc := rune(binary.LittleEndian.Uint16(rec.Event[10:12]))
+		ctrlState := binary.LittleEndian.Uint32(rec.Event[12:16])
 
+		if IsCtrlYWin32KeyEvent(bKeyDown, vk, ctrlState) {
+			return Event{Action: KeyCtrlY}, true
+		}
 		if uc == 3 { // Ctrl+C
 			return Event{Action: KeyQuit}, true
 		}

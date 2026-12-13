@@ -1,11 +1,8 @@
 package bidi
 
 import (
-	"bytes"
-	"io"
 	"strconv"
 	"strings"
-	"sync"
 	"unicode"
 	"unicode/utf8"
 )
@@ -37,7 +34,7 @@ func TransformANSILine(rawLine string, width int) string {
 	}
 
 	plain := glyphsToPlain(glyphs)
-	if !ContainsArabic(plain) || IsAlreadyTerminalShaped(plain) {
+	if !ContainsRTL(plain) || IsAlreadyTerminalShaped(plain) {
 		return rawLine
 	}
 
@@ -53,17 +50,47 @@ func TransformANSILine(rawLine string, width int) string {
 		return rawLine
 	}
 
-	reordered := reorderANSITokens(tokens, baseDir)
-	renderedBody := serializeANSITokens(reordered)
-
-	if baseDir == "rtl" && width > 0 {
-		visW := VisibleWidth(renderedBody)
-		if width > visW {
-			renderedBody = strings.Repeat(" ", width-visW) + renderedBody
+	// Shape RTL tokens in logical order BEFORE wrapping (W1: Analyze -> Shape -> Wrap -> Reorder)
+	// so Lam-Alef (2->1) and ZWNJ stripping yield exact cell widths for wrapping.
+	totalW := 0
+	for i := range tokens {
+		if tokens[i].kind == segRTL {
+			tokens[i].glyphs = shapeANSIGlyphs(tokens[i].glyphs)
+			w := 0
+			for _, g := range tokens[i].glyphs {
+				w += RuneWidth(g.r)
+			}
+			tokens[i].width = w
 		}
+		totalW += tokens[i].width
 	}
 
-	return leadCtrl + renderedBody + trailCtrl
+	if width <= 0 || totalW <= width {
+		reordered := reorderANSITokensPreShaped(tokens, baseDir)
+		renderedBody := serializeANSITokens(reordered)
+		if baseDir == "rtl" && width > 0 {
+			visW := VisibleWidth(renderedBody)
+			if width > visW {
+				renderedBody = strings.Repeat(" ", width-visW) + renderedBody
+			}
+		}
+		return leadCtrl + renderedBody + trailCtrl
+	}
+
+	wrapped := wrapANSITokens(tokens, width)
+	var outLines []string
+	for _, lineToks := range wrapped {
+		reordered := reorderANSITokensPreShaped(lineToks, baseDir)
+		body := serializeANSITokens(reordered)
+		if baseDir == "rtl" {
+			visW := VisibleWidth(body)
+			if width > visW {
+				body = strings.Repeat(" ", width-visW) + body
+			}
+		}
+		outLines = append(outLines, leadCtrl+body+trailCtrl)
+	}
+	return strings.Join(outLines, "\n")
 }
 
 func parseANSILine(raw string) (leadCtrl string, glyphs []ansiGlyph, trailCtrl string, ok bool) {
@@ -281,10 +308,10 @@ func tokenizeANSIGlyphs(plain string, glyphs []ansiGlyph) []ansiLineToken {
 	for gPos < nGlyphs {
 		bCur = glyphByteOffsets[gPos]
 
-		// 1. Check if current glyph starts a styled code pill (background SGR) or OSC 8 link without Arabic.
-		if hasStyledPillOrLink(glyphs[gPos]) && !IsArabicRune(glyphs[gPos].r) && !unicode.IsSpace(glyphs[gPos].r) {
+		// 1. Check if current glyph starts a styled code pill (background SGR) or OSC 8 link without RTL.
+		if hasStyledPillOrLink(glyphs[gPos]) && !IsRTLRune(glyphs[gPos].r) && !unicode.IsSpace(glyphs[gPos].r) {
 			j := gPos + 1
-			for j < nGlyphs && glyphs[j].sgr == glyphs[gPos].sgr && glyphs[j].osc8 == glyphs[gPos].osc8 && !IsArabicRune(glyphs[j].r) {
+			for j < nGlyphs && glyphs[j].sgr == glyphs[gPos].sgr && glyphs[j].osc8 == glyphs[gPos].osc8 && !IsRTLRune(glyphs[j].r) {
 				j++
 			}
 			// Trim trailing spaces outside pill if any (though same sgr keeps spaces inside pill).
@@ -312,7 +339,7 @@ func tokenizeANSIGlyphs(plain string, glyphs []ansiGlyph) []ansiLineToken {
 		// Consume plain glyphs until limitGlyph or styled pill boundary.
 		splitLimit := gPos
 		for splitLimit < limitGlyph {
-			if splitLimit > gPos && hasStyledPillOrLink(glyphs[splitLimit]) && !IsArabicRune(glyphs[splitLimit].r) && !unicode.IsSpace(glyphs[splitLimit].r) {
+			if splitLimit > gPos && hasStyledPillOrLink(glyphs[splitLimit]) && !IsRTLRune(glyphs[splitLimit].r) && !unicode.IsSpace(glyphs[splitLimit].r) {
 				break
 			}
 			splitLimit++
@@ -339,6 +366,19 @@ func splitPlainANSIGlyphs(glyphs []ansiGlyph) []ansiLineToken {
 	for i < n {
 		r := glyphs[i].r
 		switch {
+		case r == 0x2066: // LRI ... PDI atomic LTR isolate
+			j := i + 1
+			for j < n && glyphs[j].r != 0x2069 {
+				j++
+			}
+			if j > i+1 {
+				out = append(out, makeANSIToken(segLTR, glyphs[i+1:j]))
+			}
+			if j < n && glyphs[j].r == 0x2069 {
+				j++
+			}
+			i = j
+
 		case unicode.IsSpace(r):
 			j := i + 1
 			for j < n && unicode.IsSpace(glyphs[j].r) {
@@ -347,9 +387,9 @@ func splitPlainANSIGlyphs(glyphs []ansiGlyph) []ansiLineToken {
 			out = append(out, makeANSIToken(segSpace, glyphs[i:j]))
 			i = j
 
-		case IsArabicRune(r) || IsArabicCombining(r):
+		case IsRTLRune(r) || isCombiningForL3(r) || r == 0x200C || r == 0x200D:
 			j := i + 1
-			for j < n && (IsArabicRune(glyphs[j].r) || IsArabicCombining(glyphs[j].r)) {
+			for j < n && (IsRTLRune(glyphs[j].r) || isCombiningForL3(glyphs[j].r) || glyphs[j].r == 0x200C || glyphs[j].r == 0x200D) {
 				j++
 			}
 			out = append(out, makeANSIToken(segRTL, glyphs[i:j]))
@@ -360,6 +400,12 @@ func splitPlainANSIGlyphs(glyphs []ansiGlyph) []ansiLineToken {
 			for j < n && isLTRGlyphCont(glyphs, j) {
 				j++
 			}
+			// Keep generic type arguments like Map<String, Int> intact as a single LTR token.
+			if j < n && glyphs[j].r == '<' {
+				if end := matchBalancedAngle(glyphs, j); end > j {
+					j = end
+				}
+			}
 			out = append(out, makeANSIToken(segLTR, glyphs[i:j]))
 			i = j
 
@@ -369,6 +415,25 @@ func splitPlainANSIGlyphs(glyphs []ansiGlyph) []ansiLineToken {
 		}
 	}
 	return out
+}
+
+func matchBalancedAngle(glyphs []ansiGlyph, start int) int {
+	depth := 0
+	for k := start; k < len(glyphs); k++ {
+		r := glyphs[k].r
+		if IsRTLRune(r) {
+			return -1
+		}
+		if r == '<' {
+			depth++
+		} else if r == '>' {
+			depth--
+			if depth == 0 {
+				return k + 1
+			}
+		}
+	}
+	return -1
 }
 
 func isLTRGlyphCont(glyphs []ansiGlyph, idx int) bool {
@@ -398,7 +463,47 @@ func makeANSIToken(kind segKind, glyphs []ansiGlyph) ansiLineToken {
 	}
 }
 
-func reorderANSITokens(src []ansiLineToken, baseDir string) []ansiLineToken {
+func wrapANSITokens(tokens []ansiLineToken, width int) [][]ansiLineToken {
+	if width <= 0 {
+		return [][]ansiLineToken{tokens}
+	}
+	var lines [][]ansiLineToken
+	var cur []ansiLineToken
+	curW := 0
+
+	for _, tok := range tokens {
+		if tok.kind == segSpace && len(cur) == 0 {
+			continue
+		}
+		if curW > 0 && curW+tok.width > width {
+			for len(cur) > 0 && cur[len(cur)-1].kind == segSpace {
+				cur = cur[:len(cur)-1]
+			}
+			if len(cur) > 0 {
+				lines = append(lines, cur)
+			}
+			cur = nil
+			curW = 0
+			if tok.kind == segSpace {
+				continue
+			}
+		}
+		cur = append(cur, tok)
+		curW += tok.width
+	}
+	for len(cur) > 0 && cur[len(cur)-1].kind == segSpace {
+		cur = cur[:len(cur)-1]
+	}
+	if len(cur) > 0 {
+		lines = append(lines, cur)
+	}
+	if len(lines) == 0 {
+		return [][]ansiLineToken{tokens}
+	}
+	return lines
+}
+
+func reorderANSITokensPreShaped(src []ansiLineToken, baseDir string) []ansiLineToken {
 	tokens := make([]ansiLineToken, len(src))
 	copy(tokens, src)
 
@@ -460,14 +565,9 @@ func reorderANSITokens(src []ansiLineToken, baseDir string) []ansiLineToken {
 		if tokens[idx].level > maxLevel {
 			maxLevel = tokens[idx].level
 		}
-		if tokens[idx].level%2 == 1 {
-			switch tokens[idx].kind {
-			case segRTL:
-				tokens[idx].glyphs = shapeANSIGlyphs(tokens[idx].glyphs)
-			case segNeutral:
-				for gIdx := range tokens[idx].glyphs {
-					tokens[idx].glyphs[gIdx].r = MirrorBracketRune(tokens[idx].glyphs[gIdx].r)
-				}
+		if tokens[idx].level%2 == 1 && tokens[idx].kind == segNeutral {
+			for gIdx := range tokens[idx].glyphs {
+				tokens[idx].glyphs[gIdx].r = MirrorBracketRune(tokens[idx].glyphs[gIdx].r)
 			}
 		}
 	}
@@ -566,6 +666,34 @@ func shapeANSIGlyphs(glyphs []ansiGlyph) []ansiGlyph {
 		return glyphs
 	}
 
+	// Hebrew or non-Arabic RTL: pure visual reversal keeping combining marks after base (L3), zero shaping.
+	if !ContainsArabic(plain) {
+		type markCluster struct {
+			base  ansiGlyph
+			marks []ansiGlyph
+		}
+		clusters := make([]markCluster, 0, len(glyphs))
+		for _, g := range glyphs {
+			if g.r == 0x200C || g.r == 0x200D {
+				continue
+			}
+			if isCombiningForL3(g.r) {
+				if len(clusters) > 0 {
+					clusters[len(clusters)-1].marks = append(clusters[len(clusters)-1].marks, g)
+				}
+				continue
+			}
+			g.r = MirrorBracketRune(g.r)
+			clusters = append(clusters, markCluster{base: g})
+		}
+		out := make([]ansiGlyph, 0, len(glyphs))
+		for i := len(clusters) - 1; i >= 0; i-- {
+			out = append(out, clusters[i].base)
+			out = append(out, clusters[i].marks...)
+		}
+		return out
+	}
+
 	// Preserve predominant SGR/OSC8 style from the glyphs (usually uniform across a single Arabic word).
 	type cluster struct {
 		base        rune
@@ -574,6 +702,7 @@ func shapeANSIGlyphs(glyphs []ansiGlyph) []ansiGlyph {
 		alefRune    rune
 		acceptsPrev bool
 		joinsNext   bool
+		stripped    bool
 		shaped      rune
 		sgr         string
 		osc8        string
@@ -586,6 +715,14 @@ func shapeANSIGlyphs(glyphs []ansiGlyph) []ansiGlyph {
 			if len(clusters) > 0 {
 				clusters[len(clusters)-1].marks = append(clusters[len(clusters)-1].marks, r)
 			}
+			continue
+		}
+		if r == 0x200C {
+			clusters = append(clusters, cluster{base: r, stripped: true, sgr: g.sgr, osc8: g.osc8})
+			continue
+		}
+		if r == 0x200D {
+			clusters = append(clusters, cluster{base: r, acceptsPrev: true, joinsNext: true, stripped: true, sgr: g.sgr, osc8: g.osc8})
 			continue
 		}
 		if len(clusters) > 0 && clusters[len(clusters)-1].base == 0x0644 && !clusters[len(clusters)-1].lamAlef {
@@ -608,6 +745,9 @@ func shapeANSIGlyphs(glyphs []ansiGlyph) []ansiGlyph {
 
 	n := len(clusters)
 	for i := 0; i < n; i++ {
+		if clusters[i].stripped {
+			continue
+		}
 		prevConnects := i > 0 && clusters[i-1].joinsNext && clusters[i].acceptsPrev
 		nextConnects := i+1 < n && clusters[i].joinsNext && clusters[i+1].acceptsPrev
 
@@ -646,12 +786,22 @@ func shapeANSIGlyphs(glyphs []ansiGlyph) []ansiGlyph {
 
 	out := make([]ansiGlyph, 0, len(glyphs))
 	for i := n - 1; i >= 0; i-- {
+		if clusters[i].stripped {
+			continue
+		}
 		out = append(out, ansiGlyph{r: clusters[i].shaped, sgr: clusters[i].sgr, osc8: clusters[i].osc8})
 		for _, m := range clusters[i].marks {
 			out = append(out, ansiGlyph{r: m, sgr: clusters[i].sgr, osc8: clusters[i].osc8})
 		}
 	}
 	return out
+}
+
+func osc8CloseSeq(openSeq string) string {
+	if strings.HasSuffix(openSeq, "\x1b\\") {
+		return "\x1b]8;;\x1b\\"
+	}
+	return "\x1b]8;;\x07"
 }
 
 func serializeANSITokens(tokens []ansiLineToken) string {
@@ -663,7 +813,7 @@ func serializeANSITokens(tokens []ansiLineToken) string {
 		for _, g := range tok.glyphs {
 			if g.osc8 != curOSC8 {
 				if curOSC8 != "" {
-					b.WriteString("\x1b]8;;\x07")
+					b.WriteString(osc8CloseSeq(curOSC8))
 				}
 				if g.osc8 != "" {
 					b.WriteString(g.osc8)
@@ -687,215 +837,7 @@ func serializeANSITokens(tokens []ansiLineToken) string {
 		b.WriteString("\x1b[0m")
 	}
 	if curOSC8 != "" {
-		b.WriteString("\x1b]8;;\x07")
-	}
-	return b.String()
-}
-
-// StreamFilter incrementally transforms line-buffered VT/ANSI output from a ConPTY
-// stream while keeping incomplete UTF-8 runes, partial escape sequences, and
-// interactive prompts safe across arbitrary chunk boundaries.
-type StreamFilter struct {
-	mu    sync.Mutex
-	width int
-	out   io.Writer
-	buf   []byte
-}
-
-// NewStreamFilter creates a streaming ANSI BiDi filter writing transformed output to out.
-func NewStreamFilter(width int, out io.Writer) *StreamFilter {
-	return &StreamFilter{
-		width: width,
-		out:   out,
-	}
-}
-
-// SetWidth updates the target terminal width for subsequent lines.
-func (f *StreamFilter) SetWidth(width int) {
-	f.mu.Lock()
-	f.width = width
-	f.mu.Unlock()
-}
-
-// WriteRaw writes raw bytes (such as OSC 0 window-title updates) directly to the
-// underlying writer while holding the filter mutex to prevent concurrent write races.
-func (f *StreamFilter) WriteRaw(s string) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	_, err := io.WriteString(f.out, s)
-	return err
-}
-
-// Write processes an incoming chunk from the ConPTY output pipe.
-func (f *StreamFilter) Write(p []byte) (int, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-
-	f.buf = append(f.buf, p...)
-	for {
-		idx := bytes.IndexByte(f.buf, '\n')
-		if idx < 0 {
-			break
-		}
-		rawLine := f.buf[:idx]
-		eol := "\n"
-		if len(rawLine) > 0 && rawLine[len(rawLine)-1] == '\r' {
-			rawLine = rawLine[:len(rawLine)-1]
-			eol = "\r\n"
-		}
-		transformed := TransformANSILine(string(rawLine), f.width)
-		if _, err := io.WriteString(f.out, transformed+eol); err != nil {
-			return len(p), err
-		}
-		rem := len(f.buf) - (idx + 1)
-		if rem == 0 {
-			if cap(f.buf) > 64*1024 {
-				f.buf = nil
-			} else {
-				f.buf = f.buf[:0]
-			}
-		} else {
-			copy(f.buf, f.buf[idx+1:])
-			f.buf = f.buf[:rem]
-		}
-	}
-
-	return len(p), nil
-}
-
-// FlushPartial flushes buffered partial data that has not yet ended in '\n'
-// (such as interactive "> " prompts or cursor redraws) once idle, unless an
-// incomplete UTF-8 character or escape sequence is still mid-flight.
-func (f *StreamFilter) FlushPartial(force bool) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-
-	if len(f.buf) == 0 {
-		return nil
-	}
-
-	if !force && len(f.buf) < 4096 && (hasIncompleteUTF8Tail(f.buf) || hasIncompleteEscapeTail(f.buf)) {
-		return nil
-	}
-
-	partial := string(f.buf)
-	if !force {
-		plain := stripANSISequences(partial)
-		trimmed := strings.TrimLeft(plain, " \r")
-		// Always flush interactive "> " prompts immediately (<8ms latency).
-		if strings.HasPrefix(trimmed, "> ") || trimmed == ">" {
-			if _, err := f.out.Write(f.buf); err != nil {
-				return err
-			}
-			f.buf = f.buf[:0]
-			return nil
-		}
-		// Hold back Arabic text or ambiguous neutral/bullet prefixes ("• ", "1. ", "- ")
-		// until either a strong Latin letter or '\n' resolves line direction.
-		if ContainsArabic(partial) || (plain != "" && !hasStrongLatinRune(plain)) {
-			return nil
-		}
-		if _, err := f.out.Write(f.buf); err != nil {
-			return err
-		}
-		f.buf = f.buf[:0]
-		return nil
-	}
-
-	// Forced flush at EOF: transform trailing line cleanly.
-	transformed := TransformANSILine(partial, f.width)
-	_, err := io.WriteString(f.out, transformed)
-	f.buf = f.buf[:0]
-	return err
-}
-
-func hasStrongLatinRune(s string) bool {
-	for _, r := range s {
-		if unicode.In(r, unicode.Latin) {
-			return true
-		}
-	}
-	return false
-}
-
-func hasIncompleteUTF8Tail(b []byte) bool {
-	n := len(b)
-	start := n - 3
-	if start < 0 {
-		start = 0
-	}
-	for i := n - 1; i >= start; i-- {
-		if b[i] < 0x80 {
-			return false
-		}
-		if utf8.RuneStart(b[i]) {
-			return !utf8.FullRune(b[i:])
-		}
-	}
-	return n > 0
-}
-
-func hasIncompleteEscapeTail(b []byte) bool {
-	idx := bytes.LastIndexByte(b, '\x1b')
-	if idx < 0 {
-		return false
-	}
-	tail := b[idx:]
-	if len(tail) == 1 {
-		return true
-	}
-	switch tail[1] {
-	case '[':
-		for i := 2; i < len(tail); i++ {
-			if tail[i] >= 0x40 && tail[i] <= 0x7E {
-				return false
-			}
-		}
-		return true
-	case ']':
-		if bytes.IndexByte(tail[2:], '\x07') >= 0 || bytes.Contains(tail[2:], []byte("\x1b\\")) {
-			return false
-		}
-		return true
-	default:
-		return false
-	}
-}
-
-func stripANSISequences(s string) string {
-	var b strings.Builder
-	i := 0
-	for i < len(s) {
-		if s[i] == '\x1b' && i+1 < len(s) {
-			if s[i+1] == '[' {
-				j := i + 2
-				for j < len(s) && !(s[j] >= 0x40 && s[j] <= 0x7E) {
-					j++
-				}
-				if j < len(s) {
-					j++
-				}
-				i = j
-				continue
-			}
-			if s[i+1] == ']' {
-				j := i + 2
-				for j < len(s) && s[j] != '\x07' {
-					if s[j] == '\x1b' && j+1 < len(s) && s[j+1] == '\\' {
-						j += 2
-						break
-					}
-					j++
-				}
-				if j < len(s) && s[j] == '\x07' {
-					j++
-				}
-				i = j
-				continue
-			}
-		}
-		b.WriteByte(s[i])
-		i++
+		b.WriteString(osc8CloseSeq(curOSC8))
 	}
 	return b.String()
 }

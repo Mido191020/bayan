@@ -50,11 +50,11 @@ func RenderTerminalMarkdown(md string, opts Options) string {
 		}
 
 		// 1. Fenced code blocks — always LTR, never shaped or reversed.
-		if ch, minLen, lang, ok := parseFenceStart(trimmed); ok {
+		if ch, minLen, lang, ok := ParseFenceStart(trimmed); ok {
 			i++
 			var codeLines []string
 			for i < n {
-				if isFenceEnd(strings.TrimSpace(lines[i]), ch, minLen) {
+				if IsFenceEnd(strings.TrimSpace(lines[i]), ch, minLen) {
 					i++
 					break
 				}
@@ -69,7 +69,7 @@ func RenderTerminalMarkdown(md string, opts Options) string {
 
 		// 2. Horizontal rules.
 		if reHorizRule.MatchString(line) {
-			hr := strings.Repeat("─", minInt(opts.Width, 64))
+			hr := strings.Repeat("─", min(opts.Width, 64))
 			if opts.Color {
 				hr = "\x1b[38;5;240m" + hr + "\x1b[0m"
 			}
@@ -130,7 +130,7 @@ func RenderTerminalMarkdown(md string, opts Options) string {
 			}
 			joined := strings.Join(qLines, " ")
 			dir := ClassifyDirection(joined)
-			avail := maxInt(20, opts.Width-3)
+			avail := max(20, opts.Width-3)
 			laid := LayoutLines(joined, dir, avail, opts)
 			bar := "│"
 			if opts.Color {
@@ -138,13 +138,44 @@ func RenderTerminalMarkdown(md string, opts Options) string {
 			}
 			for _, ln := range laid {
 				if dir == "rtl" && opts.RightAlign {
-					pad := maxInt(0, opts.Width-VisibleWidth(ln)-2)
+					pad := max(0, opts.Width-VisibleWidth(ln)-2)
 					out = append(out, strings.Repeat(" ", pad)+ln+" "+bar)
 				} else {
 					out = append(out, bar+" "+ln)
 				}
 			}
 			out = append(out, "")
+			continue
+		}
+
+		// 5.5. git diff blocks — preserve lines and pin +/- gutters LTR.
+		if isDiffStartLine(lines, i) {
+			for i < n && isDiffBodyLine(lines[i]) {
+				out = append(out, TransformStructuredLine(lines[i], 0))
+				i++
+			}
+			out = append(out, "")
+			continue
+		}
+
+		// 5.6. Tree-view blocks (├──, └──) — preserve lines and pin tree prefixes LTR.
+		if isTreeLine(line) {
+			for i < n && (isTreeLine(lines[i]) || isPureBorderLine(lines[i])) {
+				out = append(out, TransformStructuredLine(lines[i], 0))
+				i++
+			}
+			out = append(out, "")
+			continue
+		}
+
+		// 5.7. Progress bar lines — isolate progress tokens LTR so bars/arrows never mirror.
+		if hasProgressBar(line) {
+			w := 0
+			if opts.RightAlign {
+				w = opts.Width
+			}
+			out = append(out, TransformStructuredLine(line, w))
+			i++
 			continue
 		}
 
@@ -176,7 +207,7 @@ func RenderTerminalMarkdown(md string, opts Options) string {
 			if curTrim == "" {
 				break
 			}
-			if _, _, _, ok := parseFenceStart(curTrim); ok {
+			if _, _, _, ok := ParseFenceStart(curTrim); ok {
 				break
 			}
 			if reHorizRule.MatchString(cur) || reHeadingLine.MatchString(curTrim) || strings.HasPrefix(curTrim, ">") {
@@ -186,6 +217,9 @@ func RenderTerminalMarkdown(md string, opts Options) string {
 				break
 			}
 			if i+1 < n && strings.Contains(cur, "|") && reTableSep.MatchString(lines[i+1]) {
+				break
+			}
+			if isDiffStartLine(lines, i) || isTreeLine(cur) || hasProgressBar(cur) {
 				break
 			}
 			pLines = append(pLines, curTrim)
@@ -210,7 +244,7 @@ func RenderTerminalMarkdown(md string, opts Options) string {
 }
 
 func renderListItem(indent int, ordered bool, numStr, text string, opts Options) []string {
-	nest := minInt(indent/2, 4) * 2
+	nest := min(indent/2, 4) * 2
 	dir := ClassifyDirection(text)
 
 	marker := "•"
@@ -218,7 +252,7 @@ func renderListItem(indent int, ordered bool, numStr, text string, opts Options)
 		marker = numStr + "."
 	}
 	markerW := VisibleWidth(marker) + 1
-	avail := maxInt(20, opts.Width-nest-markerW)
+	avail := max(20, opts.Width-nest-markerW)
 
 	laid := LayoutLines(text, dir, avail, opts)
 	var res []string
@@ -239,7 +273,7 @@ func renderListItem(indent int, ordered bool, numStr, text string, opts Options)
 			} else {
 				rightSuffix = strings.Repeat(" ", markerW+nest)
 			}
-			pad := maxInt(0, opts.Width-VisibleWidth(ln)-VisibleWidth(rightSuffix))
+			pad := max(0, opts.Width-VisibleWidth(ln)-VisibleWidth(rightSuffix))
 			res = append(res, strings.Repeat(" ", pad)+ln+rightSuffix)
 		} else {
 			var prefix string
@@ -264,8 +298,8 @@ func renderCodeBox(lang string, index int, codeLines []string, opts Options) []s
 		label = "code"
 	}
 	headerLabel := fmt.Sprintf(" %s [#%d] ", label, index)
-	boxW := minInt(opts.Width, maxInt(36, opts.Width-2))
-	fillLen := maxInt(2, boxW-2-VisibleWidth(headerLabel))
+	boxW := min(opts.Width, max(36, opts.Width-2))
+	fillLen := max(2, boxW-2-VisibleWidth(headerLabel))
 
 	top := "╭─" + headerLabel + strings.Repeat("─", fillLen)
 	bot := "╰" + strings.Repeat("─", boxW-1)
@@ -310,7 +344,7 @@ func renderTerminalTable(rows []string, opts Options) []string {
 
 	// Render each cell individually without right-padding.
 	cellOpts := Options{
-		Width:       maxInt(16, opts.Width/colCount),
+		Width:       max(16, opts.Width/colCount),
 		Color:       opts.Color,
 		RightAlign:  false,
 		DisableBiDi: opts.DisableBiDi,
@@ -341,13 +375,13 @@ func renderTerminalTable(rows []string, opts Options) []string {
 		if hasArabic {
 			for c := colCount - 1; c >= 0; c-- {
 				cell := row[c]
-				pad := maxInt(0, colWidths[c]-VisibleWidth(cell))
+				pad := max(0, colWidths[c]-VisibleWidth(cell))
 				parts = append(parts, strings.Repeat(" ", pad)+cell)
 			}
 		} else {
 			for c := 0; c < colCount; c++ {
 				cell := row[c]
-				pad := maxInt(0, colWidths[c]-VisibleWidth(cell))
+				pad := max(0, colWidths[c]-VisibleWidth(cell))
 				parts = append(parts, cell+strings.Repeat(" ", pad))
 			}
 		}
@@ -360,11 +394,11 @@ func renderTerminalTable(rows []string, opts Options) []string {
 			var sepParts []string
 			if hasArabic {
 				for c := colCount - 1; c >= 0; c-- {
-					sepParts = append(sepParts, strings.Repeat("-", maxInt(3, colWidths[c])))
+					sepParts = append(sepParts, strings.Repeat("-", max(3, colWidths[c])))
 				}
 			} else {
 				for c := 0; c < colCount; c++ {
-					sepParts = append(sepParts, strings.Repeat("-", maxInt(3, colWidths[c])))
+					sepParts = append(sepParts, strings.Repeat("-", max(3, colWidths[c])))
 				}
 			}
 			sep := "|-" + strings.Join(sepParts, "-|-") + "-|"
@@ -398,7 +432,8 @@ func parseListLine(line string) (indent int, ordered bool, numStr, text string, 
 	return 0, false, "", "", false
 }
 
-func parseFenceStart(trimmed string) (byte, int, string, bool) {
+// ParseFenceStart parses a Markdown code-fence opener (``` or ~~~).
+func ParseFenceStart(trimmed string) (byte, int, string, bool) {
 	if len(trimmed) < 3 {
 		return 0, 0, "", false
 	}
@@ -424,7 +459,8 @@ func parseFenceStart(trimmed string) (byte, int, string, bool) {
 	return ch, count, lang, true
 }
 
-func isFenceEnd(trimmed string, ch byte, minLen int) bool {
+// IsFenceEnd reports whether trimmed closes an active Markdown code fence.
+func IsFenceEnd(trimmed string, ch byte, minLen int) bool {
 	if len(trimmed) < minLen {
 		return false
 	}
@@ -449,16 +485,53 @@ func splitTableRow(row string) []string {
 	return parts
 }
 
-func minInt(a, b int) int {
-	if a < b {
-		return a
+func stripLeadingANSI(line string) string {
+	pos := 0
+	for pos < len(line) && line[pos] == 0x1b {
+		pos = skipANSISeq(line, pos)
 	}
-	return b
+	return line[pos:]
 }
 
-func maxInt(a, b int) int {
-	if a > b {
-		return a
+func isDiffStartLine(lines []string, idx int) bool {
+	rest := stripLeadingANSI(lines[idx])
+	if strings.HasPrefix(rest, "diff --git ") {
+		return true
 	}
-	return b
+	if strings.HasPrefix(rest, "@@ ") && strings.Contains(rest[3:], " @@") {
+		return true
+	}
+	if strings.HasPrefix(rest, "--- ") && !reHorizRule.MatchString(rest) && idx+1 < len(lines) {
+		nextRest := stripLeadingANSI(lines[idx+1])
+		if strings.HasPrefix(nextRest, "+++ ") {
+			return true
+		}
+	}
+	return false
+}
+
+func isDiffBodyLine(line string) bool {
+	rest := stripLeadingANSI(line)
+	if rest == "" {
+		return false
+	}
+	for _, pfx := range []string{
+		"diff --git ", "index ", "--- ", "+++ ",
+		"new file mode ", "deleted file mode ",
+		"rename from ", "rename to ", "@@ ", `\ No newline`,
+	} {
+		if strings.HasPrefix(rest, pfx) {
+			return true
+		}
+	}
+	return rest[0] == '+' || rest[0] == '-' || rest[0] == ' '
+}
+
+func isTreeLine(line string) bool {
+	_, ok := tryTransformTreeLine(line)
+	return ok
+}
+
+func hasProgressBar(line string) bool {
+	return isolateProgressTokens(line) != line
 }

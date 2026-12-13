@@ -38,7 +38,7 @@ Modern terminal emulators—especially Windows Terminal's `AtlasEngine`—lay ou
 
 - **In-Place ConPTY Wrapper (`bayan agy` / `bayan run`):** Spawns any CLI tool inside a pure-Go Win32 `CreatePseudoConsole` session, intercepting completed VT/ANSI lines in real time while preserving ANSI pill colors, OSC 8 hyperlinks, `ConPTY` `\x1b[<N>C` spacing, and raw interactive `> ` prompts.
 - **Pure-Go Contextual Arabic Shaper:** Maps Arabic and Persian letters to Isolated/Initial/Medial/Final Presentation Forms, merges `ل + ا/أ/إ/آ` into 1-cell Lam-Alef ligatures (eliminating the `\` bug), and keeps Harakat/Shadda (`نفّذ`) zero-width.
-- **Technical Token Isolation & BiDi Reordering:** Keeps Windows paths (`C:\Users\...`), Unix paths (`~/...`), URLs, ISO dates (`2026-11-25`), decimals (`2.0`), CLI flags, and SQL (`FILTER (WHERE ...)`, `COUNT(*)`) strictly LTR inside RTL prose, with paired bracket mirroring (`() [] {}`) and double-pipe idempotence (`bayan | bayan`).
+- **Technical Token Isolation & BiDi Reordering:** Keeps Windows paths (`C:\Users\...`), Unix paths (`~/...`), URLs, ISO dates (`2026-11-25`), decimals (`2.0`), CLI flags, and SQL (`FILTER (WHERE ...)`, `COUNT(*)`) strictly LTR inside RTL prose, with paired bracket mirroring (`() [] {}`) and double-pipe idempotence (`bayan | bayan`) for Arabic/Persian/Urdu Presentation Forms.
 - **Live Split-Pane TUI (`bayan` / `bayan watch`):** Flicker-free alternate-screen viewer for Antigravity (`agy`) transcripts with session switching, live auto-follow, and instant `RAW` vs. `BiDi` toggling.
 - **PowerShell Pipeline & Scrollback Tools (`bayan render`, `bayan last`, `bayan demo`):** Pipe any command output through `bayan`, render Markdown files, or print recent turns cleanly into PowerShell scrollback.
 - **Lossless Logical Clipboard:** Press **`Ctrl+Y`** inside `bayan agy` (or **`c`** / **`1`–`9`** in `bayan watch`, or **`bayan last --copy`**) to copy untouched logical Unicode Markdown or fenced code blocks straight to the Windows Clipboard (`CF_UNICODETEXT`).
@@ -99,7 +99,7 @@ bayan agy                 # Start interactive agy with live RTL & shaping
 bayan agy -c              # Continue last conversation in-place
 ```
 
-- Press **`Ctrl+Y`** anytime to copy the latest assistant Markdown turn in pure unreversed logical Unicode to the Windows Clipboard.
+- Press **`Ctrl+Y`** anytime to copy the latest AGY assistant Markdown turn (read from `--agy-dir` / `~/.gemini/antigravity-cli`) in pure unreversed logical Unicode to the Windows Clipboard.
 - Press **`Ctrl+C`** normally to interrupt or exit the wrapped command.
 
 ### 2. Live Split-Pane TUI (`bayan` / `bayan watch`)
@@ -138,37 +138,96 @@ bayan demo                  # Verify all 6 mixed Arabic/SQL/Windows-path cases
 bayan --version             # Print version
 ```
 
+### 4. Diagnostics, `--bidi-mode`, Accessibility & Recommended Fonts
+
+```powershell
+bayan doctor                              # Check WT settings.json, font cmap, codepage, ConPTY & [A]/[B] calibration
+bayan run --bidi-mode=auto|force|off cmd  # Override passive terminal detection (CLI > BAYAN_BIDI_MODE > auto)
+bayan run --accessible cmd                # Raw logical passthrough for screen readers (NVDA / Narrator / BAYAN_ACCESSIBLE=1)
+```
+
+- **Recommended Fonts:** Stock Windows Terminal defaults to **Cascadia Mono**, which omits Arabic Presentation Forms-B (`U+FE70–U+FEFF`, `microsoft/cascadia-code#717`) and triggers proportional DirectWrite fallback. Set **`DejaVu Sans Mono`** (Tier 1, full Forms-B + Persian Forms-A) or **`Courier New`** (inbox Tier 2) in Windows Terminal `settings.json`, and avoid Nerd Fonts `< v3.0.0` (which collide with `U+FB50–U+FDFF`). Run `bayan doctor` to verify your active font (Store/MSIX-packaged fonts in `WindowsApps` may report `FONT_NOT_FOUND`).
+
+---
+
+## What Bayan Guarantees vs. Explicit Non-Goals (Option E)
+
+`bayan` implements an **Explicit Split-Guarantee Architecture (Option E)**—drawing a clear boundary between surfaces it owns completely, streams it filters fail-safely, and problems owned by the terminal emulator or shell:
+
+| Surface / Capability | Guarantee Tier | Exact Behavior in `bayan` (`v0.4.0`) | Technical Boundary / Upstream Owner |
+| :--- | :--- | :--- | :--- |
+| **`bayan render` / `last` / pipes** | **Full Guarantee** | Logical-wrap-before-reorder (`Analyze -> Shape -> Wrap -> Reorder`), token-level BiDi with paired bracket mirroring (`uax9.go` conformance module included), Arabic/Persian/Urdu Forms-A/B + `Lam-Alef` + `ZWNJ` + Hebrew pure BiDi, and SGR/OSC 8 preservation. | `bayan` owns the full logical buffer and target column width. |
+| **`bayan run` / `bayan agy` (Main-Buffer Prose)** | **Scoped Guarantee** | 3-mode VT500 `StreamFilter` shapes append-only prose, isolates tables/`git diff`/trees/progress bars, flushes `DSR`/`DA` queries immediately, and caps lines at `64 KiB` (SWAR `0`-alloc ASCII fast path). | Applies to line-oriented main-buffer output, not 2D cursor-addressed grids. |
+| **`bayan run` (Alt-Screen & Inline-Redraw TUIs)** | **Fail-Safe Guarantee** | Auto-bypasses raw on `?1049h`/`?1047h`/`?47h`, `?2026h` inline-redraw (`CUU`/`ED`), and `25ms` bare-CR progress bars; binds Win32 children to a `KILL_ON_JOB_CLOSE` Job Object. | Refuses to rewrite 2D TUI frames so `vim`, `Claude Code`, `Codex`, and `Gemini CLI` never corrupt scrollback. |
+| **Full-Screen 2D TUIs & Shell Editors (`vim`, `PSReadLine`)** | **Explicit Non-Goal** | Bypassed untouched (`PSReadLine` cursor math and 2D TUIs require native terminal BiDi). | Owned by `PowerShell/PSReadLine#5166` and host terminal renderers. |
+| **Mouse Drag-Selection on Non-BiDi Terminals** | **Explicit Non-Goal** | Terminal mouse drag selects visual Presentation Forms. Use **`Ctrl+Y`** (layout-independent `VK_Y` / Kitty `CSI u`), `c`/`1`–`9`, or `bayan last --copy` for sanitized Layer-0 logical Unicode. | Native logical selection requires terminal-side BiDi (`microsoft/terminal#538`). |
+| **Urdu Nastaliq & Syriac** | **Explicit Non-Goal** | Out of scope for fixed-cell monospace VT100 grids; `bayan` targets Naskh Arabic, Persian, Urdu, and Hebrew. | Incompatible with fixed-height monospace cells. |
+
 ---
 
 ## Architecture & Roadmap
 
-### Pipeline Overview
+### Option E Data-Flow Diagram
 
-```mermaid
-flowchart LR
-    A["Child CLI (claude / codex / pwsh / agy)"] -->|"VT / ANSI stream"| B["Win32 ConPTY (internal/pty)"]
-    B -->|"Line-buffered UTF-8"| C["StreamFilter (internal/bidi)"]
-    C -->|"Contextual Shaping + UAX #9 BiDi"| D["LTR Token & ANSI/OSC 8 Preserver"]
-    D -->|"Aligned Visual Cells"| E["Windows Terminal / PowerShell"]
-    A -.->|"Ctrl+Y (Lossless Logical Copy)"| F["Windows Clipboard (CF_UNICODETEXT)"]
+```text
++-------------------+      +----------------------------------+
+|   Child Process   |      |  ConPTY (VtIo / conhost.exe)     |
+|  (CLI / AI Agent  |----->|  Win32 Console API -> VT         |
+|   / Pipe Source)  |      |  + Win32 Job Object Lifecycle    |
++-------------------+      +----------------+-----------------+
+                                            |
+                                     Raw VT Byte Stream
+                                            v
++-----------------------------------------------------------------------+
+|                bayan (Pure Go 1.24, CGO_ENABLED=0)                    |
+|                                                                       |
+|  +---------------------------+      +------------------------------+  |
+|  | VT500 Streaming Parser    |----->| 3-Mode Option E Split Gate   |  |
+|  | (Ground/CSI/OSC/DCS/UTF8) |      |                              |  |
+|  +---------------------------+      | [Alt-Screen ?1049h/?47h]     |  |
+|                                     |  OR [?2026h CUU/ED / CR]     |  |
+|                                     |  OR [DSR \x1b[6n / DA1/DA2]  |  |
+|                                     |  OR [--bidi-mode=off]        |  |
+|                                     +-------+--------------+-------+  |
+|                                             | BYPASS       | FILTER   |
+|                                             v              v          |
+|                                     +------------+  +--------------+  |
+|                                     | Raw Byte   |  | SWAR ASCII   |  |
+|                                     | Passthrough|  | Fast Path OR |  |
+|                                     | (0 mutation|  | UAX #9 +     |  |
+|                                     |  0 buffer) |  | Shape + E3   |  |
+|                                     +-----+------+  +------+-------+  |
++-------------------------------------------+----------------+----------+
+                                            |                |
+                                            +-------+--------+
+                                                    |
+                                                    v
+                              +-----------------------------------------+
+                              | Host Terminal Emulator                  |
+                              | (Windows Terminal / VTE / WezTerm /     |
+                              |  Kitty / Ghostty / Alacritty / iTerm2)  |
+                              +-----------------------------------------+
 ```
 
 ### Project Layout
 
 ```text
-cmd/bayan/          CLI entrypoint and subcommand routing (agy, run, watch, last, render, demo, init)
-internal/bidi/      Pure-Go Arabic shaper, BiDi line reorderer, terminal Markdown renderer, and ANSI StreamFilter
-internal/pty/       Win32 ConPTY (CreatePseudoConsole) wrapper with POSIX fallback
-internal/term/      Windows console VT mode, terminal size, keyboard reader, and clipboard (CF_UNICODETEXT / OSC 52)
+cmd/bayan/          CLI entrypoint and subcommand routing (agy, run, watch, last, render, demo, init, doctor)
+internal/bidi/      Arabic/Persian/Urdu shaper, token-level BiDi, UAX #9 conformance module, E3 structured isolation, VT500 StreamFilter
+internal/pty/       Win32 ConPTY + Job Object wrapper (conpty_windows.go) and POSIX passthrough stub (conpty_other.go)
+internal/termcap/   Passive terminal capability & --bidi-mode=auto|force|off / --accessible resolver
+internal/sanitize/  Layer-0 clipboard sanitizer (ANSI strip + Presentation Forms reverse-normalization)
+internal/doctor/    Pure-Go OpenType font cmap/post/hmtx/name parser & Windows Terminal diagnostics
+internal/term/      Console VT mode, layout-independent Ctrl+Y, CF_UNICODETEXT & OSC 52 clipboard
 internal/tui/       Alternate-screen split-pane TUI viewer and session switcher
 internal/agy/       Conversation discovery and JSONL transcript parser
+test/vtharness/     Isolated nested Go module (charmbracelet/x/vt 2D cell-grid oracle; zero deps in root go.mod)
 ```
 
-### Documented Scope & Limitations
+### Platform Support Note (`conpty_other.go`)
 
-- **Line-Buffered In-Place Rendering:** `bayan agy` transforms completed lines (`\n`) as the child process writes to ConPTY; interactive `> ` prompts pass through raw so cursor movement stays synced.
-- **Line-Wrap Width in `bayan agy`:** When a wrapped TUI (such as `agy`) hard-wraps long Markdown paragraphs before writing to ConPTY, each printed line reorders independently. For full paragraph-level RTL reflow across terminal resizes, use `bayan` (`watch`), `bayan last`, or pipe mode.
-- **Mouse-Drag Copy vs. `Ctrl+Y`:** Dragging across terminal cells selects visual Presentation Forms. Use **`Ctrl+Y`** (or **`c`** / **`1`–`9`** in TUI, or **`bayan last --copy`**) for clean logical Unicode.
+- **Windows (`conpty_windows.go`):** Full `CreatePseudoConsole` ConPTY wrapping, Win32 Job Object (`KILL_ON_JOB_CLOSE`) lifecycle management, 3-mode `StreamFilter`, and `CF_UNICODETEXT` clipboard.
+- **Linux / macOS (`conpty_other.go`):** `bayan run` / `bayan agy` runs as a **direct `os/exec` passthrough stub** (no POSIX PTY allocation yet); `bayan render`, `bayan last`, `bayan doctor` (with Windows-specific WT/font/codepage checks skipped), and `OSC 52` clipboard work natively. (`bayan watch` interactive key/resize polling is Windows-only; `console_other.go` is a stub.)
 
 ### Roadmap
 
@@ -184,10 +243,16 @@ internal/agy/       Conversation discovery and JSONL transcript parser
 ```powershell
 $env:CGO_ENABLED = "0"
 go vet ./...
-go test -v -count=1 ./...
+go test -v -timeout=60s -count=1 ./...
 ```
 
-The test suite verifies real Windows `ConPTY` child execution, captured Windows 11 ANSI/OSC 8 streams, byte-by-byte UTF-8/ESC chunking, exact Unicode Presentation Form shaping (`تم`, `اليومي`, `كلام`, `ملاحظة`, `على`, `نفّذ`), all 6 mixed Arabic/technical cases, bracket mirroring, double-pipe idempotence, and large (>100 KB) JSONL transcript parsing.
+The test suite (pure Go 1.24 stdlib, `CGO_ENABLED=0`, zero external dependencies in root `go.mod`) includes:
+
+- **100-Case Real-World Adversarial Corpus (`internal/bidi/adversarial_100_test.go`, `testdata/adversarial_100.json`):** 100/100 cases (`T001`–`T100`) across 10 categories — Pure Arabic & `Lam-Alef` ligatures, Harakat/Tashkeel, Persian `ZWNJ` & Urdu Forms-A, Hebrew, Windows/UNC/Unix paths & CLI flags, SQL/JSON/Regex/inline code, nested/crossed brackets, ANSI SGR/OSC 8/ConPTY `CUF`, Markdown wrapping/tables/lists/fences, and stream fragmentation (`?1049h`, `?2026h`, `DSR \x1b[6n`, 1-byte chunking, and double-pipe idempotence) — verified across `RenderTerminalMarkdown`, `StreamFilter`, `TransformANSILine`, and `sanitize.ForClipboard`.
+- **1,000-Case Deterministic Terminal/PowerShell Stress Harness (`internal/bidi/stress_1000_test.go`):** Seeded (`20261213`) 1,000/1000 stress suite asserting zero panics/hangs, valid UTF-8, exact alt-screen/inline-redraw byte conservation, `1..17`-byte chunk invariance, Arabic/Persian idempotence, verbatim LTR technical token preservation, zero Presentation Forms clipboard leakage, table row width equality, and non-blocking `DSR \x1b[6n`.
+- **Live Windows ConPTY Execution (`internal/pty/conpty_windows_test.go`, `internal/pty/stress_conpty_windows_test.go`):** Real `CreatePseudoConsole` + Win32 Job Object batch runs streaming mixed Arabic/Persian/Hebrew, Windows paths, SQL, `git diff`, trees, and progress bars through `pwsh` and `python`.
+- **Isolated 2D VT Cell-Grid Oracle (`test/vtharness`):** Nested Go module (`charmbracelet/x/vt`) verifying 2D terminal cell placement without adding dependencies to root `go.mod`.
+- **4 Go Fuzz Targets (`internal/bidi/bidi_fuzz_test.go`):** Native `go test -fuzz` targets for `TransformANSILine`, `StreamFilter`, `RenderTerminalMarkdown`, and `ShapeArabicVisual`.
 
 ---
 
