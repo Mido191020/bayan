@@ -1,0 +1,29 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: "en-US"
+reviews:
+  profile: "assertive"
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  review_status: true
+  collapse_walkthrough: false
+  auto_review:
+    enabled: true
+    drafts: false
+  path_instructions:
+    - path: "internal/bidi/**"
+      instructions: >
+        Verify Unicode Arabic Presentation Forms-B mappings, Lam-Alef ligature
+        merging, zero-width Harakat preservation, UAX #9 BiDi ordering, and
+        that ANSI CSI/OSC sequences are preserved without altering visible width.
+    - path: "internal/pty/**"
+      instructions: >
+        Verify Win32 ConPTY handle lifecycle (no leaked handles on error paths),
+        cross-platform build tags (*_windows.go vs *_other.go), and thread-safe
+        stream writes.
+    - path: "go.mod"
+      instructions: >
+        bayan intentionally has zero third-party dependencies (pure Go stdlib,
+        CGO_ENABLED=0). Flag any new external dependency unless explicitly justified.
+chat:
+  auto_reply: true

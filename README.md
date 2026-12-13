@@ -89,9 +89,12 @@ This configures UTF-8 console/pipeline encoding (`[Console]::InputEncoding`, `[C
 
 ### 1. Single-Window In-Place Wrapper (`bayan run` / `bayan agy`)
 
+Wrap **any** interactive CLI, shell, or AI coding agent directly inside one PowerShell tab with Arabic fixed in real time:
+
 ```powershell
-bayan run pwsh            # Wrap any CLI tool or shell inside ConPTY Arabic BiDi
-bayan run codex           # Wrap any interactive AI coding CLI in place
+bayan run claude          # Run Claude Code in-place with live Arabic RTL & shaping
+bayan run codex           # Run OpenAI Codex CLI in-place with live Arabic RTL & shaping
+bayan run pwsh            # Wrap PowerShell itself inside ConPTY Arabic BiDi
 bayan agy                 # Start interactive agy with live RTL & shaping
 bayan agy -c              # Continue last conversation in-place
 ```
