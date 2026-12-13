@@ -3,13 +3,13 @@
 package pty
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"runtime"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -442,34 +442,100 @@ func forwardHostStdin(stopCh <-chan struct{}, dst *os.File, filter *bidi.StreamF
 }
 
 func containsCtrlY(b []byte) bool {
-	if bytes.IndexByte(b, 0x19) >= 0 {
-		return true
+	for i := 0; i < len(b); i++ {
+		if _, ok := matchCtrlYSeq(b, i); ok {
+			return true
+		}
 	}
-	// Windows Terminal win32-input-mode Ctrl+Y keydown: \x1b[89;...;25;1;..._
-	return bytes.Contains(b, []byte("\x1b[89;")) && bytes.Contains(b, []byte(";25;1;"))
+	return false
 }
 
 func stripCtrlY(b []byte) []byte {
 	out := make([]byte, 0, len(b))
-	i := 0
-	for i < len(b) {
-		if b[i] == 0x19 {
-			i++
+	for i := 0; i < len(b); {
+		if end, ok := matchCtrlYSeq(b, i); ok {
+			i = end
 			continue
-		}
-		// Strip Windows Terminal win32-input-mode Ctrl+Y sequences (\x1b[89;...;25;1;..._)
-		// without dropping adjacent keystrokes bundled in the same read buffer.
-		if bytes.HasPrefix(b[i:], []byte("\x1b[89;")) {
-			end := bytes.IndexByte(b[i:], '_')
-			if end >= 0 && bytes.Contains(b[i:i+end+1], []byte(";25;1;")) {
-				i += end + 1
-				continue
-			}
 		}
 		out = append(out, b[i])
 		i++
 	}
 	return out
+}
+
+// matchCtrlYSeq matches layout-independent Ctrl+Y in:
+//  1. Legacy VT: raw 0x19
+//  2. Windows Terminal win32-input-mode: CSI Vk;Sc;Uc;Kd;Cs;Rc_ (Vk=89, Kd=1, Ctrl & !AltGr)
+//  3. Kitty CSI u: CSI code[:shifted[:base]];mod u (Ctrl & !Alt, base=121 or code=121)
+func matchCtrlYSeq(b []byte, i int) (int, bool) {
+	if b[i] == 0x19 {
+		return i + 1, true
+	}
+	if i+2 >= len(b) || b[i] != 0x1b || b[i+1] != '[' {
+		return 0, false
+	}
+
+	// Scan CSI parameters up to final byte (0x40..0x7E)
+	j := i + 2
+	for j < len(b) && b[j] >= 0x20 && b[j] <= 0x3F {
+		j++
+	}
+	if j >= len(b) {
+		return 0, false
+	}
+	final := b[j]
+	params := string(b[i+2 : j])
+
+	switch final {
+	case '_': // win32-input-mode: Vk;Sc;Uc;Kd;Cs;Rc
+		parts := strings.Split(params, ";")
+		if len(parts) < 5 {
+			return 0, false
+		}
+		vk, err1 := strconv.Atoi(parts[0])
+		kd := 0
+		if parts[3] != "" {
+			kd, _ = strconv.Atoi(parts[3])
+		}
+		cs := 0
+		if parts[4] != "" {
+			cs, _ = strconv.Atoi(parts[4])
+		}
+		if err1 != nil || vk != 89 || kd != 1 {
+			return 0, false
+		}
+		hasCtrl := (cs & 0x0C) != 0
+		hasAlt := (cs & 0x03) != 0
+		if hasCtrl && !hasAlt {
+			return j + 1, true
+		}
+
+	case 'u': // Kitty CSI u: code[:shifted[:base]];mod
+		parts := strings.Split(params, ";")
+		if len(parts) < 2 {
+			return 0, false
+		}
+		mod, errMod := strconv.Atoi(parts[1])
+		if errMod != nil || mod < 1 {
+			return 0, false
+		}
+		m := mod - 1
+		hasCtrl := (m & 4) != 0
+		hasAlt := (m & 2) != 0
+		if !hasCtrl || hasAlt {
+			return 0, false
+		}
+		sub := strings.Split(parts[0], ":")
+		code, _ := strconv.Atoi(sub[0])
+		base := 0
+		if len(sub) >= 3 && sub[2] != "" {
+			base, _ = strconv.Atoi(sub[2])
+		}
+		if base == 121 || (base == 0 && code == 121) {
+			return j + 1, true
+		}
+	}
+	return 0, false
 }
 
 func copyLatestAssistantToClipboard(agyDir string, filter *bidi.StreamFilter) {

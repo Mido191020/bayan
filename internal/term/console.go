@@ -18,6 +18,7 @@ const (
 	KeyEscape
 	KeyChar
 	KeyResize
+	KeyCtrlY
 )
 
 // Event represents a normalized keyboard or resize event.
