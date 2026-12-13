@@ -18,7 +18,7 @@ import (
 	"github.com/Mido191020/bayan/internal/tui"
 )
 
-var version = "v0.3.0"
+var version = "v0.3.1"
 
 func main() {
 	term.InitConsole()

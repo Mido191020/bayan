@@ -7,10 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-13
+
 ### Added
-- Community and governance documentation (`CONTRIBUTING.md`, `CHANGELOG.md`, `SECURITY.md`, GitHub issue and PR templates).
+- Community and governance documentation (`CONTRIBUTING.md`, `CHANGELOG.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, GitHub issue and PR templates).
+- Before/after Windows Terminal SVG demo (`docs/demo-before-after.svg`).
 - GitHub Actions CI workflow (`.github/workflows/ci.yml`) running `gofmt`, `go vet`, tests, and cross-platform builds on Windows, Linux, and macOS.
-- Automated cross-platform release workflow (`.github/workflows/release.yml`) with SHA256 checksums for version tags (`v*.*.*`).
+- Automated cross-platform release workflow (`.github/workflows/release.yml`) gated on Windows ConPTY tests with SHA256 checksums for version tags (`v*.*.*`).
 
 ### Changed
 - Polished `README.md` with badges, installation options, architecture overview, and roadmap.
@@ -46,5 +49,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Initial release of `bayan` with AGY transcript discovery, JSONL parsing, path-traversal validation, and initial BiDi direction classification.
 
-[Unreleased]: https://github.com/Mido191020/bayan/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/Mido191020/bayan/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/Mido191020/bayan/releases/tag/v0.3.1
 [0.3.0]: https://github.com/Mido191020/bayan/releases/tag/v0.3.0
