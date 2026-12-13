@@ -15,6 +15,7 @@ import (
 	"github.com/Mido191020/bayan/internal/bidi"
 	"github.com/Mido191020/bayan/internal/pty"
 	"github.com/Mido191020/bayan/internal/term"
+	"github.com/Mido191020/bayan/internal/termcap"
 	"github.com/Mido191020/bayan/internal/tui"
 )
 
@@ -91,6 +92,10 @@ Usage:
 In-Place ConPTY Hotkeys (bayan agy / bayan run):
   Ctrl+Y                           Copy latest AGY response (100%% clean logical Markdown) to Clipboard
 
+BiDi Mode & Accessibility Flags (agy, run, render, last, watch):
+  --bidi-mode <auto|force|off>     Override BiDi mode (CLI > BAYAN_BIDI_MODE > passive auto)
+  --accessible                     Raw logical passthrough for screen readers (NVDA / Narrator)
+
 Watch Flags:
   -c, --conversation <id>          Watch a specific AGY conversation ID
   --agy-dir <path>                 Override AGY data directory
@@ -105,12 +110,39 @@ Last Flags:
 `, version)
 }
 
+func extractBidiFlags(args []string) (bidiMode string, accessible bool, rest []string) {
+	rest = make([]string, 0, len(args))
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "--accessible":
+			accessible = true
+		case strings.HasPrefix(a, "--accessible="):
+			val := strings.TrimPrefix(a, "--accessible=")
+			accessible = val == "" || val == "1" || strings.EqualFold(val, "true")
+		case a == "--bidi-mode" && i+1 < len(args):
+			i++
+			bidiMode = args[i]
+		case strings.HasPrefix(a, "--bidi-mode="):
+			bidiMode = strings.TrimPrefix(a, "--bidi-mode=")
+		default:
+			rest = append(rest, a)
+		}
+	}
+	return bidiMode, accessible, rest
+}
+
 func runAGY(args []string) {
+	bidiMode, accessible, agyArgs := extractBidiFlags(args)
+	res := termcap.Resolve(bidiMode, accessible)
+
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM)
 	defer cancel()
 
-	cmdArgs := append([]string{"agy"}, args...)
-	code, err := pty.RunWrapped(ctx, cmdArgs, resolveAGYDir(""))
+	cmdArgs := append([]string{"agy"}, agyArgs...)
+	code, err := pty.RunWrappedWithOptions(ctx, cmdArgs, resolveAGYDir(""), pty.RunOptions{
+		BidiTransform: res.Transform,
+	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error running wrapped agy: %v\n", err)
 		os.Exit(1)
@@ -120,20 +152,29 @@ func runAGY(args []string) {
 
 func runWrappedCmd(args []string) {
 	fs := flag.NewFlagSet("run", flag.ExitOnError)
-	var agyDir string
+	var (
+		agyDir     string
+		bidiMode   string
+		accessible bool
+	)
 	fs.StringVar(&agyDir, "agy-dir", "", "Path to AGY data directory (used for Ctrl+Y lossless copy)")
+	fs.StringVar(&bidiMode, "bidi-mode", "", "BiDi mode: auto, force, or off")
+	fs.BoolVar(&accessible, "accessible", false, "Raw logical passthrough for screen readers")
 	_ = fs.Parse(args)
 
 	cmdArgs := fs.Args()
 	if len(cmdArgs) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: bayan run [--agy-dir <dir>] <command> [args...]")
+		fmt.Fprintln(os.Stderr, "usage: bayan run [--bidi-mode=auto|force|off] [--accessible] [--agy-dir <dir>] <command> [args...]")
 		os.Exit(1)
 	}
 
+	res := termcap.Resolve(bidiMode, accessible)
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM)
 	defer cancel()
 
-	code, err := pty.RunWrapped(ctx, cmdArgs, resolveAGYDir(agyDir))
+	code, err := pty.RunWrappedWithOptions(ctx, cmdArgs, resolveAGYDir(agyDir), pty.RunOptions{
+		BidiTransform: res.Transform,
+	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error running %q: %v\n", cmdArgs[0], err)
 		os.Exit(1)
@@ -144,16 +185,26 @@ func runWrappedCmd(args []string) {
 func runWatch(args []string) {
 	fs := flag.NewFlagSet("watch", flag.ExitOnError)
 	var (
-		agyDir    string
-		convID    string
-		convShort string
-		raw       bool
+		agyDir     string
+		convID     string
+		convShort  string
+		raw        bool
+		bidiMode   string
+		accessible bool
 	)
 	fs.StringVar(&agyDir, "agy-dir", "", "Path to AGY data directory")
 	fs.StringVar(&convID, "conversation", "", "Conversation ID")
 	fs.StringVar(&convShort, "c", "", "Short alias for --conversation")
 	fs.BoolVar(&raw, "raw", false, "Start with BiDi disabled")
+	fs.StringVar(&bidiMode, "bidi-mode", "", "BiDi mode: auto, force, or off")
+	fs.BoolVar(&accessible, "accessible", false, "Raw logical passthrough for screen readers")
 	_ = fs.Parse(args)
+
+	if !raw {
+		if res := termcap.Resolve(bidiMode, accessible); !res.Transform {
+			raw = true
+		}
+	}
 
 	if convID == "" {
 		convID = convShort
@@ -176,14 +227,16 @@ func runWatch(args []string) {
 func runLast(args []string) {
 	fs := flag.NewFlagSet("last", flag.ExitOnError)
 	var (
-		agyDir    string
-		convID    string
-		convShort string
-		count     int
-		width     int
-		doCopy    bool
-		raw       bool
-		noColor   bool
+		agyDir     string
+		convID     string
+		convShort  string
+		count      int
+		width      int
+		doCopy     bool
+		raw        bool
+		noColor    bool
+		bidiMode   string
+		accessible bool
 	)
 	fs.StringVar(&agyDir, "agy-dir", "", "Path to AGY data directory")
 	fs.StringVar(&convID, "conversation", "", "Conversation ID")
@@ -193,7 +246,15 @@ func runLast(args []string) {
 	fs.BoolVar(&doCopy, "copy", false, "Copy latest turn Markdown to Windows Clipboard")
 	fs.BoolVar(&raw, "raw", false, "Disable BiDi shaping")
 	fs.BoolVar(&noColor, "no-color", false, "Disable ANSI colors")
+	fs.StringVar(&bidiMode, "bidi-mode", "", "BiDi mode: auto, force, or off")
+	fs.BoolVar(&accessible, "accessible", false, "Raw logical passthrough for screen readers")
 	_ = fs.Parse(args)
+
+	if !raw {
+		if res := termcap.Resolve(bidiMode, accessible); !res.Transform {
+			raw = true
+		}
+	}
 
 	if convID == "" {
 		convID = convShort
@@ -280,14 +341,24 @@ func runLast(args []string) {
 func runRender(args []string) {
 	fs := flag.NewFlagSet("render", flag.ExitOnError)
 	var (
-		width   int
-		raw     bool
-		noColor bool
+		width      int
+		raw        bool
+		noColor    bool
+		bidiMode   string
+		accessible bool
 	)
 	fs.IntVar(&width, "width", 0, "Wrap width")
 	fs.BoolVar(&raw, "raw", false, "Disable BiDi shaping")
 	fs.BoolVar(&noColor, "no-color", false, "Disable ANSI colors")
+	fs.StringVar(&bidiMode, "bidi-mode", "", "BiDi mode: auto, force, or off")
+	fs.BoolVar(&accessible, "accessible", false, "Raw logical passthrough for screen readers")
 	_ = fs.Parse(args)
+
+	if !raw {
+		if res := termcap.Resolve(bidiMode, accessible); !res.Transform {
+			raw = true
+		}
+	}
 
 	var rawBytes []byte
 	var err error

@@ -26,15 +26,22 @@ var (
 	procCreatePseudoConsole               = k32.NewProc("CreatePseudoConsole")
 	procResizePseudoConsole               = k32.NewProc("ResizePseudoConsole")
 	procClosePseudoConsole                = k32.NewProc("ClosePseudoConsole")
+	procReleasePseudoConsole              = k32.NewProc("ReleasePseudoConsole")
 	procInitializeProcThreadAttributeList = k32.NewProc("InitializeProcThreadAttributeList")
 	procUpdateProcThreadAttribute         = k32.NewProc("UpdateProcThreadAttribute")
 	procDeleteProcThreadAttributeList     = k32.NewProc("DeleteProcThreadAttributeList")
 	procCreateProcessW                    = k32.NewProc("CreateProcessW")
+	procResumeThread                      = k32.NewProc("ResumeThread")
+	procCancelIoEx                        = k32.NewProc("CancelIoEx")
 	procGetStdHandle                      = k32.NewProc("GetStdHandle")
 	procGetConsoleMode                    = k32.NewProc("GetConsoleMode")
 	procSetConsoleMode                    = k32.NewProc("SetConsoleMode")
 	procWaitForSingleObject               = k32.NewProc("WaitForSingleObject")
 )
+
+func hasReleasePseudoConsole() bool {
+	return procReleasePseudoConsole.Find() == nil
+}
 
 const (
 	procThreadAttributePseudoConsole = 0x00020016
@@ -55,10 +62,21 @@ type startupInfoEx struct {
 	AttributeList unsafe.Pointer
 }
 
+// RunOptions configures ConPTY wrapping and BiDi filtering behavior.
+type RunOptions struct {
+	BidiTransform bool
+}
+
 // RunWrapped executes cmdArgs inside a Windows ConPTY pseudo-console, applying
 // live Arabic BiDi + shaping to output lines while keeping interactive TUI controls intact.
 func RunWrapped(ctx context.Context, cmdArgs []string, agyDir string) (int, error) {
-	return RunWithIO(ctx, cmdArgs, agyDir, os.Stdin, os.Stdout, true)
+	return RunWrappedWithOptions(ctx, cmdArgs, agyDir, RunOptions{BidiTransform: true})
+}
+
+// RunWrappedWithOptions executes cmdArgs inside a Windows ConPTY pseudo-console
+// with explicit RunOptions.
+func RunWrappedWithOptions(ctx context.Context, cmdArgs []string, agyDir string, opts RunOptions) (int, error) {
+	return runWithIOOptions(ctx, cmdArgs, agyDir, os.Stdin, os.Stdout, true, opts)
 }
 
 // RunWithIO executes cmdArgs inside ConPTY using caller-supplied I/O streams.
@@ -71,6 +89,18 @@ func RunWithIO(
 	stdin io.Reader,
 	stdout io.Writer,
 	useHostConsole bool,
+) (int, error) {
+	return runWithIOOptions(ctx, cmdArgs, agyDir, stdin, stdout, useHostConsole, RunOptions{BidiTransform: true})
+}
+
+func runWithIOOptions(
+	ctx context.Context,
+	cmdArgs []string,
+	agyDir string,
+	stdin io.Reader,
+	stdout io.Writer,
+	useHostConsole bool,
+	opts RunOptions,
 ) (int, error) {
 	if len(cmdArgs) == 0 {
 		return 1, fmt.Errorf("missing command to run")
@@ -167,6 +197,14 @@ func RunWithIO(
 		return 1, fmt.Errorf("UpdateProcThreadAttribute: %w", err)
 	}
 
+	hJob, jobErr := createKillOnCloseJob()
+	if jobErr != nil {
+		return 1, jobErr
+	}
+	defer func() {
+		_ = closeJobObject(hJob)
+	}()
+
 	var siEx startupInfoEx
 	siEx.StartupInfo.Cb = uint32(unsafe.Sizeof(siEx))
 	siEx.StartupInfo.Flags = syscall.STARTF_USESTDHANDLES
@@ -179,7 +217,7 @@ func RunWithIO(
 		0,
 		0,
 		0,
-		extendedStartupInfoPresent,
+		extendedStartupInfoPresent|createSuspended,
 		0,
 		0,
 		uintptr(unsafe.Pointer(&siEx)),
@@ -194,8 +232,22 @@ func RunWithIO(
 		_ = syscall.CloseHandle(hOutRead)
 		return 1, fmt.Errorf("CreateProcessW(%s): %w", exePath, procErr)
 	}
+	if err := assignProcessToJob(hJob, pi.Process); err != nil {
+		_ = syscall.TerminateProcess(pi.Process, 1)
+		_ = syscall.CloseHandle(pi.Thread)
+		_ = syscall.CloseHandle(pi.Process)
+		_, _, _ = procClosePseudoConsole.Call(hPC)
+		_ = syscall.CloseHandle(hInWrite)
+		_ = syscall.CloseHandle(hOutRead)
+		return 1, err
+	}
+	_, _, _ = procResumeThread.Call(uintptr(pi.Thread))
 	_ = syscall.CloseHandle(pi.Thread)
 	defer syscall.CloseHandle(pi.Process)
+
+	if hasReleasePseudoConsole() {
+		_, _, _ = procReleasePseudoConsole.Call(hPC)
+	}
 
 	if useHostConsole {
 		restoreConsole := setupHostConsoleModes()
@@ -206,6 +258,9 @@ func RunWithIO(
 	inFile := os.NewFile(uintptr(hInWrite), "conpty-in")
 
 	filter := bidi.NewStreamFilter(cols, stdout)
+	if !opts.BidiTransform {
+		filter.SetPassthrough(true)
+	}
 
 	chunkCh := make(chan []byte, 64)
 	go func() {
@@ -248,6 +303,7 @@ func RunWithIO(
 				idleTimer.Reset(8 * time.Millisecond)
 
 			case <-idleTimer.C:
+				_ = filter.Tick(time.Now())
 				_ = filter.FlushPartial(false)
 			}
 		}
@@ -285,10 +341,27 @@ func RunWithIO(
 
 	close(stopCh)
 	_ = inFile.Close()
-	// Closing hPC signals EOF on hOutRead once ConPTY finishes draining buffered child output.
-	_, _, _ = procClosePseudoConsole.Call(hPC)
+	// Call ClosePseudoConsole on a separate goroutine from the outR drainer so
+	// pre-Win11 24H2 builds cannot deadlock while flushing the output pipe.
+	closeDone := make(chan struct{})
+	go func() {
+		_, _, _ = procClosePseudoConsole.Call(hPC)
+		close(closeDone)
+	}()
 
-	<-outDone
+	select {
+	case <-closeDone:
+	case <-time.After(2 * time.Second):
+	}
+
+	select {
+	case <-outDone:
+	case <-time.After(2 * time.Second):
+		_, _, _ = procCancelIoEx.Call(uintptr(hOutRead), 0)
+		_ = outFile.Close()
+		<-outDone
+		return int(exitCode), nil
+	}
 	_ = outFile.Close()
 
 	return int(exitCode), nil

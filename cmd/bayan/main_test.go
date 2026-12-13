@@ -90,6 +90,21 @@ func TestCLISubcommandsEndToEnd(t *testing.T) {
 		}
 	})
 
+	t.Run("render_bidi_mode_off_and_accessible", func(t *testing.T) {
+		for _, flagArg := range []string{"--bidi-mode=off", "--accessible"} {
+			cmd := exec.Command(bin, "render", flagArg, "-")
+			cmd.Stdin = strings.NewReader("مرحبا")
+			var stdout bytes.Buffer
+			cmd.Stdout = &stdout
+			if err := cmd.Run(); err != nil {
+				t.Fatalf("render %s failed: %v", flagArg, err)
+			}
+			if strings.TrimSpace(stdout.String()) != "مرحبا" {
+				t.Fatalf("render %s altered logical input: %q", flagArg, stdout.String())
+			}
+		}
+	})
+
 	t.Run("demo", func(t *testing.T) {
 		out, err := exec.Command(bin, "demo", "--no-color", "--width", "80").CombinedOutput()
 		if err != nil {
