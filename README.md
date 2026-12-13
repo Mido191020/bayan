@@ -142,6 +142,17 @@ bayan --version             # Print version
 
 ## Architecture & Roadmap
 
+### Pipeline Overview
+
+```mermaid
+flowchart LR
+    A["Child CLI (claude / codex / pwsh / agy)"] -->|"VT / ANSI stream"| B["Win32 ConPTY (internal/pty)"]
+    B -->|"Line-buffered UTF-8"| C["StreamFilter (internal/bidi)"]
+    C -->|"Contextual Shaping + UAX #9 BiDi"| D["LTR Token & ANSI/OSC 8 Preserver"]
+    D -->|"Aligned Visual Cells"| E["Windows Terminal / PowerShell"]
+    A -.->|"Ctrl+Y (Lossless Logical Copy)"| F["Windows Clipboard (CF_UNICODETEXT)"]
+```
+
 ### Project Layout
 
 ```text

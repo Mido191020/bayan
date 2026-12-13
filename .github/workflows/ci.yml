@@ -47,6 +47,15 @@ jobs:
       - name: Run tests
         run: go test -v -count=1 ./...
 
+      - name: Run race detector & fuzz smoke tests (Linux)
+        if: runner.os == 'Linux'
+        env:
+          CGO_ENABLED: "1"
+        run: |
+          go test -race -count=1 ./...
+          go test -fuzz=FuzzTransformANSILine -fuzztime=3s ./internal/bidi
+          go test -fuzz=FuzzRenderTerminalMarkdown -fuzztime=3s ./internal/bidi
+
       - name: Build binary
         shell: bash
         run: |
