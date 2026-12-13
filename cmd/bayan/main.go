@@ -325,11 +325,11 @@ func runDemo(args []string) {
 	opts := buildRenderOpts(width, false, noColor)
 
 	samples := []string{
-		"1. مرحبا يا ميدو، ده اختبار لعرض العربي داخل التيرمنال.",
+		"1. مرحبا بك، هذا اختبار لعرض اللغة العربية داخل التيرمنال.",
 		"2. تم تحديث الملف Daily_Progress_Log.md بنجاح.",
 		"3. نفّذ git status وبعدها راجع النتيجة.",
 		"4. التاريخ: 2026-11-25 — مدة الدراسة: 2.0 ساعة.",
-		`5. المسار: C:\Users\Mido\Downloads\Hermes-Mind-OS`,
+		`5. المسار: C:\Users\dev\Projects\my-project-os`,
 		"6. استخدم FILTER (WHERE ...) مع COUNT(*) حسب المطلوب.",
 	}
 
@@ -352,7 +352,7 @@ func runInit(args []string) {
 
 	exePath, err := os.Executable()
 	if err != nil || exePath == "" {
-		exePath = `C:\dev\bayan\bayan.exe`
+		exePath = "bayan.exe"
 	} else {
 		exePath = filepath.Clean(exePath)
 	}

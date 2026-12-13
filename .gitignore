@@ -1,4 +1,24 @@
+# Binaries and build outputs
 *.exe
+*.dll
+*.so
+*.dylib
+/bayan
 /dist/
+
+# Test and coverage outputs
+*.test
+*.out
+coverage.*
+
+# Editor and IDE configs
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS metadata
 .DS_Store
 Thumbs.db
+desktop.ini

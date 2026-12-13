@@ -256,7 +256,7 @@ func isLTRWordCont(runes []rune, idx int) bool {
 	if unicode.In(r, unicode.Latin) || unicode.IsDigit(r) || r == '_' {
 		return true
 	}
-	// Keep internal -, ., / inside technical identifiers like Hermes-Mind-OS or Day-34
+	// Keep internal -, ., / inside technical identifiers like my-project-os or Day-34
 	if (r == '-' || r == '.' || r == '/') && idx+1 < len(runes) {
 		next := runes[idx+1]
 		return unicode.In(next, unicode.Latin) || unicode.IsDigit(next)
@@ -516,7 +516,7 @@ func reorderAndRenderLine(src []lineToken, baseDir string, color bool) string {
 }
 
 func isSameStrongDir(lvlA, lvlB int) bool {
-	return (lvlA%2) == (lvlB%2)
+	return (lvlA % 2) == (lvlB % 2)
 }
 
 func resolveBracketPairs(tokens []lineToken, baseLevel int) {

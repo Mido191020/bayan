@@ -23,17 +23,17 @@ import (
 var (
 	k32 = syscall.NewLazyDLL("kernel32.dll")
 
-	procCreatePseudoConsole                = k32.NewProc("CreatePseudoConsole")
-	procResizePseudoConsole                = k32.NewProc("ResizePseudoConsole")
-	procClosePseudoConsole                 = k32.NewProc("ClosePseudoConsole")
-	procInitializeProcThreadAttributeList  = k32.NewProc("InitializeProcThreadAttributeList")
-	procUpdateProcThreadAttribute          = k32.NewProc("UpdateProcThreadAttribute")
-	procDeleteProcThreadAttributeList      = k32.NewProc("DeleteProcThreadAttributeList")
-	procCreateProcessW                     = k32.NewProc("CreateProcessW")
-	procGetStdHandle                       = k32.NewProc("GetStdHandle")
-	procGetConsoleMode                     = k32.NewProc("GetConsoleMode")
-	procSetConsoleMode                     = k32.NewProc("SetConsoleMode")
-	procWaitForSingleObject                = k32.NewProc("WaitForSingleObject")
+	procCreatePseudoConsole               = k32.NewProc("CreatePseudoConsole")
+	procResizePseudoConsole               = k32.NewProc("ResizePseudoConsole")
+	procClosePseudoConsole                = k32.NewProc("ClosePseudoConsole")
+	procInitializeProcThreadAttributeList = k32.NewProc("InitializeProcThreadAttributeList")
+	procUpdateProcThreadAttribute         = k32.NewProc("UpdateProcThreadAttribute")
+	procDeleteProcThreadAttributeList     = k32.NewProc("DeleteProcThreadAttributeList")
+	procCreateProcessW                    = k32.NewProc("CreateProcessW")
+	procGetStdHandle                      = k32.NewProc("GetStdHandle")
+	procGetConsoleMode                    = k32.NewProc("GetConsoleMode")
+	procSetConsoleMode                    = k32.NewProc("SetConsoleMode")
+	procWaitForSingleObject               = k32.NewProc("WaitForSingleObject")
 )
 
 const (

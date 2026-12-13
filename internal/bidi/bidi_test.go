@@ -96,8 +96,8 @@ func TestRequiredSixUserCasesTerminal(t *testing.T) {
 		},
 		{
 			name:           "5_windows_path",
-			input:          `المسار: C:\Users\Mido\Downloads\Hermes-Mind-OS`,
-			mustContainLTR: []string{`C:\Users\Mido\Downloads\Hermes-Mind-OS`},
+			input:          `المسار: C:\Users\dev\Projects\my-project-os`,
+			mustContainLTR: []string{`C:\Users\dev\Projects\my-project-os`},
 			mustContainRTL: []string{"المسار"},
 		},
 		{

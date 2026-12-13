@@ -88,12 +88,12 @@ var techTokenPatterns = []tokenPattern{
 		re:        regexp.MustCompile(`(?:https?|file)://[^\s<>"]+`),
 		trimPunct: true,
 	},
-	// 2. Windows paths: C:\Users\Mido\Downloads\Hermes-Mind-OS
+	// 2. Windows paths: C:\Users\dev\Projects\my-project-os
 	{
 		re:        regexp.MustCompile(`[A-Za-z]:\\[^\s<>()"'` + "`" + `]+`),
 		trimPunct: true,
 	},
-	// 3. Home/relative Unix paths: ~/Downloads/Hermes-Mind-OS/Daily_Progress_Log.md
+	// 3. Home/relative Unix paths: ~/Projects/my-project-os/Daily_Progress_Log.md
 	{
 		re:        regexp.MustCompile(`(?:~|\.\.?)/[^\s<>()"'` + "`" + `]+`),
 		trimPunct: true,

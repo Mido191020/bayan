@@ -64,7 +64,7 @@ func TestTransformANSILineConPTYCaptured(t *testing.T) {
 			{"تم تحديث الملف \x1b[48;5;24mDaily_Progress_Log.md\x1b[0m بنجاح.", "Daily_Progress_Log.md", "تحديث"},
 			{"نفّذ \x1b[48;5;24mgit status\x1b[0m وبعدها راجع النتيجة.", "git status", "نفّذ"},
 			{"التاريخ: 2026-11-25 — مدة الدراسة: 2.0 ساعة.", "2026-11-25", "التاريخ"},
-			{`المسار: C:\Users\Mido\Downloads\Hermes-Mind-OS`, `C:\Users\Mido\Downloads\Hermes-Mind-OS`, "المسار"},
+			{`المسار: C:\Users\dev\Projects\my-project-os`, `C:\Users\dev\Projects\my-project-os`, "المسار"},
 			{"استخدم FILTER (WHERE ...) مع COUNT(*) حسب المطلوب.", "FILTER (WHERE ...)", "استخدم"},
 		}
 		for _, tc := range cases {
