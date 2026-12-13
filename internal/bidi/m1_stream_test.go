@@ -232,8 +232,47 @@ func TestStreamFilter64KiBLineDoSCap(t *testing.T) {
 	if out.Len() != total+1 {
 		t.Fatalf("expected %d bytes conserved, got %d", total+1, out.Len())
 	}
-	if elapsed > 15*time.Millisecond {
-		t.Fatalf("10 MB no-newline line took too long: %v (budget < 15ms)", elapsed)
+	budget := 15 * time.Millisecond
+	if raceDetectorEnabled {
+		budget = 150 * time.Millisecond
+	}
+	if elapsed > budget {
+		t.Fatalf("10 MB no-newline line took too long: %v (budget < %v)", elapsed, budget)
+	}
+}
+
+func TestOversizedOSC52Stripped(t *testing.T) {
+	payload := strings.Repeat("A", MaxOSCBytes+1024)
+
+	// 1. StreamFilter must drop >MaxOSCBytes OSC 52 (BEL and ST terminated).
+	for _, term := range []string{"\x07", "\x1b\\"} {
+		var out bytes.Buffer
+		f := NewStreamFilter(80, &out)
+		in := "before\x1b]52;c;" + payload + term + "after\n"
+		if _, err := f.Write([]byte(in)); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.FlushPartial(true); err != nil {
+			t.Fatal(err)
+		}
+		got := out.String()
+		if strings.Contains(got, "\x1b]52;") || strings.Contains(got, payload[:64]) {
+			t.Fatalf("StreamFilter leaked oversized OSC 52 (%q): %q", term, got[:min(len(got), 120)])
+		}
+		if !strings.Contains(got, "before") || !strings.Contains(got, "after") {
+			t.Fatalf("StreamFilter dropped surrounding text (%q): %q", term, got)
+		}
+	}
+
+	// 2. LayoutLines >MaxLineBytes must still strip OSC 52 and non-SGR CSI while keeping SGR/text.
+	huge := strings.Repeat("x", MaxLineBytes+128) + "\x1b[31mred\x1b[0m\x1b]52;c;" + payload + "\x07\x1b[2Jtail"
+	lines := LayoutLines(huge, "ltr", 80, Options{Color: true})
+	joined := strings.Join(lines, "\n")
+	if strings.Contains(joined, "\x1b]52;") || strings.Contains(joined, "\x1b[2J") {
+		t.Fatalf("LayoutLines leaked unsafe escape on oversized line")
+	}
+	if !strings.Contains(joined, "\x1b[31mred\x1b[0m") || !strings.Contains(joined, "tail") {
+		t.Fatalf("LayoutLines dropped valid SGR or trailing text")
 	}
 }
 

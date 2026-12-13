@@ -80,6 +80,7 @@ type StreamFilter struct {
 	buf           []byte // Line buffer in ModeAppendProse (field name kept for compaction test)
 	lineHasGlyphs bool   // True once buf contains non-control bytes on the current line
 	seqBuf        []byte // In-flight ESC/CSI/OSC sequence
+	oscDiscard    bool   // True when discarding an oversized untrusted OSC (e.g., OSC 52)
 	outBuf        []byte // Reusable output scratch buffer for zero-alloc fast path
 
 	// Overflow & binary circuit-breakers.
@@ -353,9 +354,15 @@ func (f *StreamFilter) FlushPartial(force bool) error {
 		f.buf = append(f.buf, '\r')
 	}
 	if len(f.seqBuf) > 0 {
-		f.buf = append(f.buf, f.seqBuf...)
-		f.seqBuf = f.seqBuf[:0]
-		f.vtState = vtGround
+		if f.oscDiscard || bytes.HasPrefix(f.seqBuf, []byte("\x1b]52;")) {
+			f.oscDiscard = false
+			f.seqBuf = f.seqBuf[:0]
+			f.vtState = vtGround
+		} else {
+			f.buf = append(f.buf, f.seqBuf...)
+			f.seqBuf = f.seqBuf[:0]
+			f.vtState = vtGround
+		}
 	}
 	if len(f.buf) == 0 {
 		return nil
@@ -407,12 +414,20 @@ func (f *StreamFilter) stepByte(b byte, now time.Time) error {
 	switch f.vtState {
 	case vtOSCEscape:
 		if b == '\\' {
+			if f.oscDiscard {
+				f.oscDiscard = false
+				f.seqBuf = f.seqBuf[:0]
+				f.vtState = vtGround
+				return nil
+			}
 			f.seqBuf = append(f.seqBuf, '\\')
 			f.vtState = vtGround
 			return f.dispatchSeq(now)
 		}
 		// Aborted OSC before new ESC sequence: flush OSC prefix without trailing 0x1B.
-		if len(f.seqBuf) > 1 {
+		if f.oscDiscard {
+			f.oscDiscard = false
+		} else if len(f.seqBuf) > 1 {
 			f.routeRaw(f.seqBuf[:len(f.seqBuf)-1], false)
 		}
 		f.seqBuf = append(f.seqBuf[:0], 0x1B)
@@ -456,7 +471,10 @@ func (f *StreamFilter) stepByte(b byte, now time.Time) error {
 	switch b {
 	case 0x18, 0x1A: // CAN, SUB
 		if f.vtState != vtGround {
-			if len(f.seqBuf) > 0 {
+			if f.oscDiscard {
+				f.oscDiscard = false
+				f.seqBuf = f.seqBuf[:0]
+			} else if len(f.seqBuf) > 0 {
 				f.routeRaw(f.seqBuf, false)
 				f.seqBuf = f.seqBuf[:0]
 			}
@@ -467,7 +485,9 @@ func (f *StreamFilter) stepByte(b byte, now time.Time) error {
 	case 0x1B: // ESC
 		switch f.vtState {
 		case vtOSCString:
-			f.seqBuf = append(f.seqBuf, b)
+			if !f.oscDiscard {
+				f.seqBuf = append(f.seqBuf, b)
+			}
 			f.vtState = vtOSCEscape
 			return nil
 		case vtDCSPassthrough:
@@ -564,12 +584,25 @@ func (f *StreamFilter) stepByte(b byte, now time.Time) error {
 			f.seqBuf = f.seqBuf[:0]
 		}
 	case vtOSCString:
+		if f.oscDiscard {
+			if b == 0x07 {
+				f.oscDiscard = false
+				f.seqBuf = f.seqBuf[:0]
+				f.vtState = vtGround
+			}
+			return nil
+		}
 		f.seqBuf = append(f.seqBuf, b)
 		if b == 0x07 { // BEL terminates OSC
 			f.vtState = vtGround
 			return f.dispatchSeq(now)
 		}
 		if len(f.seqBuf) >= MaxOSCBytes {
+			if bytes.HasPrefix(f.seqBuf, []byte("\x1b]52;")) {
+				f.oscDiscard = true
+				f.seqBuf = f.seqBuf[:0]
+				return nil
+			}
 			f.vtState = vtGround
 			f.routeRaw(f.seqBuf, false)
 			f.seqBuf = f.seqBuf[:0]
@@ -597,6 +630,7 @@ func (f *StreamFilter) stepEscape(b byte, now time.Time) error {
 	case b == '[':
 		f.vtState = vtCSIEntry
 	case b == ']':
+		f.oscDiscard = false
 		f.vtState = vtOSCString
 	case b == 'P':
 		if f.mode == ModeAppendProse && !f.syncProbing {
@@ -1008,6 +1042,7 @@ func (f *StreamFilter) resetToAppendProse() {
 	f.lineTainted = false
 	f.pendingBypassCR = false
 	f.rawLine = false
+	f.oscDiscard = false
 	f.binaryPassthrough = false
 	f.probeBytes = 0
 	f.c0Count = 0

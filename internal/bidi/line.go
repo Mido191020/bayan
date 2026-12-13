@@ -121,7 +121,7 @@ func LayoutLines(raw string, baseDir string, availWidth int, opts Options) []str
 		availWidth = 16
 	}
 	if len(raw) > MaxLineBytes {
-		return []string{raw}
+		return []string{stripUnsafeANSI(raw)}
 	}
 
 	tokens := tokenizeInline(raw, styleNone)
@@ -144,6 +144,63 @@ func LayoutLines(raw string, baseDir string, availWidth int, opts Options) []str
 		out[i] = reorderAndRenderLine(lineToks, baseDir, opts.Color)
 	}
 	return out
+}
+
+func stripUnsafeANSI(raw string) string {
+	idx := strings.IndexByte(raw, 0x1b)
+	if idx < 0 {
+		return raw
+	}
+	var sb strings.Builder
+	sb.Grow(len(raw))
+	i := 0
+	n := len(raw)
+	for i < n {
+		next := strings.IndexByte(raw[i:], 0x1b)
+		if next < 0 {
+			sb.WriteString(raw[i:])
+			break
+		}
+		sb.WriteString(raw[i : i+next])
+		i += next
+		if i+1 < n && raw[i+1] == '[' {
+			j := i + 2
+			for j < n && !(raw[j] >= 0x40 && raw[j] <= 0x7E) {
+				j++
+			}
+			if j < n {
+				if raw[j] == 'm' {
+					sb.WriteString(raw[i : j+1])
+				}
+				i = j + 1
+				continue
+			}
+		} else if i+1 < n && raw[i+1] == ']' {
+			j := i + 2
+			termEnd := -1
+			for j < n {
+				if raw[j] == '\x07' {
+					termEnd = j + 1
+					break
+				}
+				if raw[j] == '\x1b' && j+1 < n && raw[j+1] == '\\' {
+					termEnd = j + 2
+					break
+				}
+				j++
+			}
+			if termEnd > 0 {
+				seq := raw[i:termEnd]
+				if strings.HasPrefix(seq, "\x1b]8;") {
+					sb.WriteString(seq)
+				}
+				i = termEnd
+				continue
+			}
+		}
+		i = skipANSISeq(raw, i)
+	}
+	return sb.String()
 }
 
 func tokenizeInline(raw string, inheritedStyle spanStyle) []lineToken {
