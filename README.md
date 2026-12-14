@@ -13,6 +13,26 @@
 
 ---
 
+## Quick Install (Zero Admin)
+
+Choose any of the 3 zero-admin install channels:
+
+1. **One-line PowerShell installer** (downloads latest release, verifies SHA256, updates User `PATH`, adds Windows Terminal `"Bayan (Arabic / RTL)"` profile, runs `bayan doctor`):
+   ```powershell
+   irm https://raw.githubusercontent.com/Mido191020/bayan/main/install.ps1 | iex
+   ```
+2. **Self-hosted Scoop bucket**:
+   ```powershell
+   scoop bucket add bayan https://github.com/Mido191020/scoop-bayan
+   scoop install bayan
+   ```
+3. **Go install** (Go 1.24+):
+   ```powershell
+   go install github.com/Mido191020/bayan/cmd/bayan@latest
+   ```
+
+---
+
 ## Why `bayan` Matters
 
 Modern terminal emulators—especially Windows Terminal's `AtlasEngine`—lay out character cells strictly left-to-right. When Arabic prose mixes with code, paths, flags, or SQL in CLI tools and AI coding agents:

@@ -88,6 +88,9 @@ func detectAuto() (bool, string) {
 	if os.Getenv("KONSOLE_VERSION") != "" {
 		return false, "konsole"
 	}
+	if strings.EqualFold(strings.TrimSpace(os.Getenv("TERM_PROGRAM")), "mintty") {
+		return false, "mintty-native-bidi"
+	}
 
 	// Known terminals requiring bayan BiDi transformation.
 	if os.Getenv("WT_SESSION") != "" {

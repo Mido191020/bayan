@@ -33,7 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Validated `--bidi-mode`, `--width`, `-n`, and `--conversation` before reading `os.Stdin` or loading files/sessions across all subcommands (`render`, `last`, `watch`, `run`, `agy`), failing fast with exit code `2`.
   - Wired `TransformStructuredLine` into `RenderTerminalMarkdown` (`internal/bidi/terminal.go`) so `git diff` hunks, tree views (`├──`/`└──`), and progress bars (`███░░░ 45%`, `[=====> ]`) stay line-preserved and LTR-pinned.
   - Fixed longest-match technical token locking (`SELECT COUNT(*) FROM users;`), percentage token locking (`75%`), and quoted RTL direction classification inside LTR sentences (`Error: "..." at 42`) in `internal/bidi/bidi.go`.
-  - Blocked oversized OSC 52 clipboard bypasses (`internal/term`) and adjusted `-race` DoS budget (`internal/bidi`).
+  - Blocked oversized OSC 52 clipboard bypasses (`internal/bidi`) and adjusted `-race` DoS budget (`internal/bidi`).
 
 ## [0.3.1] - 2026-12-13
 
