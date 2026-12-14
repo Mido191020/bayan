@@ -166,7 +166,9 @@ func runAGY(args []string) {
 	bidiMode, accessible, agyArgs := extractBidiFlags(args)
 	res := resolveBidiOrExit(bidiMode, accessible)
 
-	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM)
+	_ = pty.WithActiveSentinel(os.Environ())
+	_ = os.Setenv(pty.ActiveEnvSentinel, "1")
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 
 	cmdArgs := append([]string{"agy"}, agyArgs...)
@@ -199,7 +201,9 @@ func runWrappedCmd(args []string) {
 		fmt.Fprintln(os.Stderr, "usage: bayan run [--bidi-mode=auto|force|off] [--accessible] [--agy-dir <dir>] <command> [args...]")
 		os.Exit(1)
 	}
-	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM)
+	_ = pty.WithActiveSentinel(os.Environ())
+	_ = os.Setenv(pty.ActiveEnvSentinel, "1")
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 
 	code, err := pty.RunWrappedWithOptions(ctx, cmdArgs, resolveAGYDir(agyDir), pty.RunOptions{
@@ -435,6 +439,13 @@ func runRender(args []string) {
 	}
 
 	text := strings.TrimPrefix(string(rawBytes), "\uFEFF")
+	if target == "-" {
+		lines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
+		for _, line := range lines {
+			fmt.Println(bidi.RenderTerminalMarkdown(line, opts))
+		}
+		return
+	}
 	out := bidi.RenderTerminalMarkdown(text, opts)
 	fmt.Println(out)
 }
