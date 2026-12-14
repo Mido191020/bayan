@@ -24,11 +24,11 @@
 - [x] **3.5** Implement `OSC 8` per-rune link tracking with shared `id=` emission for split Arabic+English hyperlinks + unit tests.
 
 ## Batch 4 — Modern VT500 Protocol FSM (`pkg/vt`)
-- [ ] **4.1** Implement zero-alloc VT500 parser (`pkg/vt/parser.go`) + 4-byte UTF-8 carryover ring + ASCII fast-path.
-- [ ] **4.2** Implement `CSI ? 2026 h/l` (Synchronized Output) buffering + mandatory **1-second watchdog timeout** + `DECRQM`.
-- [ ] **4.3** Implement passive `OSC 133;A/B/C/D` zone tracking (`ZonePrompt` vs. `ZoneOutput`) + `OSC 11;?` leak guard.
-- [ ] **4.4** Implement `CSI ? 1049 h/l` Alt-Screen auto-bypass + `DCS`/`APC`/`OSC 1337` zero-touch image pass-through.
-- [ ] **4.5** Add `pkg/vt/parser_test.go` (`FuzzVTParser` 30s + 1s watchdog test + Kitty Keyboard colon `CSI u` stdin pass-through test).
+- [x] **4.1** Implement zero-alloc VT500 parser (`pkg/vt/parser.go`) + 4-byte UTF-8 carryover ring + ASCII fast-path.
+- [x] **4.2** Implement `CSI ? 2026 h/l` (Synchronized Output) buffering + mandatory **1-second watchdog timeout** + `DECRQM`.
+- [x] **4.3** Implement passive `OSC 133;A/B/C/D` zone tracking (`ZonePrompt` vs. `ZoneOutput`) + `OSC 11;?` leak guard.
+- [x] **4.4** Implement `CSI ? 1049 h/l` Alt-Screen auto-bypass + `DCS`/`APC`/`OSC 1337` zero-touch image pass-through.
+- [x] **4.5** Add `pkg/vt/parser_test.go` (`FuzzVTParser` 30s + 1s watchdog test + Kitty Keyboard colon `CSI u` stdin pass-through test).
 
 ## Batch 5 — Win32 ConPTY Hardening & WSL2/Unix PTY (`internal/pty`, `cmd/bayan`)
 - [ ] **5.1** Add `cmd/bayan/bayan.exe.manifest` (`<activeCodePage>UTF-8</activeCodePage>`, `<longPathAware>true</longPathAware>`) + `.syso` build wiring.
