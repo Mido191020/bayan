@@ -201,6 +201,32 @@ go test -race ./...
 
 ---
 
+## Accessibility (Screen-Reader First)
+
+Most terminal Arabic/RTL workarounds reverse characters visually and emit Unicode Presentation Forms (`U+FE70–U+FEFF`), which breaks screen readers (NVDA, JAWS, Windows Narrator) and turns terminal output into unreadable gibberish for blind and visually impaired developers.
+
+Bayan is designed to stay accessible out of the box:
+- **Automatic detection on Windows:** Detects active screen readers via Windows accessibility APIs and automatically switches to logical-order passthrough.
+- **Explicit override:** Pass `--a11y` (or `--accessible`) or set `BAYAN_ACCESSIBLE=1` to force clean, logical-order UTF-8 output so screen readers pronounce Arabic and mixed Arabic/English text naturally.
+- **Security stays active:** Even in `--a11y` mode, Bayan continues stripping dangerous terminal escape injections (OSC 52 clipboard writes, Trojan Source `RLO`/`LRO` overrides, and invisible LLM prompt-injection tags).
+
+## RTL Language Support & Roadmap
+
+Bayan's core engine implements the Unicode Bidirectional Algorithm (UAX #9) and UTS #55 technical-span isolation, laying the groundwork for multiple right-to-left developer communities:
+
+| Language | Status | Notes |
+| :--- | :--- | :--- |
+| **Arabic (العربية)** | **Supported (v1.0)** | Full contextual shaping, Lam-Alef ligatures, Quranic marks, mixed code/path isolation |
+| **Persian / Farsi (فارسی)** | **In Progress (v1.1 Roadmap)** | Shares UAX #9 & Arabic-script shaping; dedicated golden test vectors for Persian letters (`پ`, `چ`, `ژ`, `گ`, `ک`, `ی`) and `docs/i18n/fa/` quickstart planned next |
+| **Hebrew (עברית) & Urdu (اردو)** | **Planned** | UAX #9 reordering supported; language-specific test suites and guides on the roadmap |
+
+Contributions of native golden test cases (especially for Persian/Farsi) are welcome—see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Privacy & Code Signing Policy
+
+- **Privacy Policy:** Bayan runs 100% locally and offline. It collects **zero telemetry**, makes **zero network requests**, and never transmits terminal input, output, or clipboard contents to any third party.
+- **Code Signing Policy:** Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/) *(application submitted)*. Release binaries are built reproducibly from public source via GitHub Actions with maintainer review and approval (`Authors / Reviewers / Approvers`: `@Mido191020`).
+
 ## Uninstall / Rollback
 
 - Delete `bayan.exe` and remove the optional snippet from your PowerShell `$PROFILE`.
