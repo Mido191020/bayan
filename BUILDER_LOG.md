@@ -102,3 +102,16 @@ This log records every milestone (M0–M7) completed in `C:\dev\bayan-builder`, 
   5. `CGO_ENABLED=0 go build -ldflags="-s -w" -o bayan_m7_test.exe ./cmd/bayan` — built cleanly; `bayan --version`, `demo --width 70`, `record -`, `doctor --json` (exit 0) all passed; temp binary deleted
   6. `powershell -NoProfile -File .\scripts\manual_matrix_check.ps1` — passed end-to-end
 - **Safety:** `C:\dev\bayan` untouched (`main`/`docs/v1-cleanup-readme` preserved); PR #7 pushed on `docs/v1-cleanup-readme` (kept open); PR #8 untouched.
+
+---
+## Milestone P2-1 — v1.0 Engine Wiring, Manifest `.syso`, Codegen Polish & OSS Governance
+- **Timestamp:** 2026-12-15T00:18:00+02:00
+- **Branch:** `fix/v1-hardening`
+- **Files Changed:**
+  - `cmd/bayan/main.go` & `cmd/bayan/v1_wiring_test.go`: Wired `internal/pipeline` + `pkg/bidi` + `pkg/shaper` into `renderPipeLine` for piped stdin (`-`) with TDD test `TestRenderPipeLine_UsesV1Pipeline_PreservesArabicJoiningAcrossSGR`. Added `//go:generate rsrc` directives for Windows manifest `.syso` embedding.
+  - `.github/workflows/release.yml`: Added `rsrc` `.syso` manifest embedding step for `amd64` and `arm64` before GoReleaser.
+  - `pkg/bidi/gen_tables.go`: Fixed `0x1EE00..0x1EEFF` (`AL`) shadowing by `0x1E800..0x1EFFF` (`R`) and moved `0x0870..0x089F` to `AL`.
+  - `pkg/shaper/shaper.go`: Added `//go:generate go run gen_shaping.go`.
+  - `AI_POLICY.md`, `.github/PULL_REQUEST_TEMPLATE.md`, `.github/ISSUE_TEMPLATE/rtl_rendering_bug.yml`, `CONTRIBUTING.md`, `ROADMAP.md`: Added AI contribution policy, PR/issue templates, Direct-PR vs Issue-First lanes, and v1.0–v1.2 roadmap.
+  - `pkg/bidi/example_test.go`, `pkg/shaper/example_test.go`, `pkg/vt/example_test.go`: Added runnable GoDoc `Example` tests.
+- **Verification:** `gofmt -l .` (clean), `CGO_ENABLED=0 go vet ./...` (passed), `(cd test/vtharness && CGO_ENABLED=1 go test -race -count=1 ./...)` (passed), `go build -ldflags="-s -w"` + `--version` (passed), `scripts/manual_matrix_check.ps1` (passed).

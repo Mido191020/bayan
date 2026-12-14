@@ -1,5 +1,7 @@
 package shaper
 
+//go:generate go run gen_shaping.go
+
 // ShapedGlyph represents a single shaped output glyph mapped back to its
 // logical input rune index.
 type ShapedGlyph struct {

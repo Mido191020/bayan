@@ -46,19 +46,19 @@ var bidiClassNames = map[string]uint8{
 
 func defaultBidiClass(r rune) uint8 {
 	switch {
-	case (r >= 0x0590 && r <= 0x05FF) ||
-		(r >= 0x07C0 && r <= 0x089F) ||
-		(r >= 0xFB1D && r <= 0xFB4F) ||
-		(r >= 0x10800 && r <= 0x10FFF) ||
-		(r >= 0x1E800 && r <= 0x1EFFF):
-		return bidiClassNames["R"]
 	case (r >= 0x0600 && r <= 0x07BF) ||
-		(r >= 0x08A0 && r <= 0x08FF) ||
+		(r >= 0x0870 && r <= 0x08FF) ||
 		(r >= 0xFB50 && r <= 0xFDCF) ||
 		(r >= 0xFDF0 && r <= 0xFDFF) ||
 		(r >= 0xFE70 && r <= 0xFEFF) ||
 		(r >= 0x1EE00 && r <= 0x1EEFF):
 		return bidiClassNames["AL"]
+	case (r >= 0x0590 && r <= 0x05FF) ||
+		(r >= 0x07C0 && r <= 0x086F) ||
+		(r >= 0xFB1D && r <= 0xFB4F) ||
+		(r >= 0x10800 && r <= 0x10FFF) ||
+		(r >= 0x1E800 && r <= 0x1EFFF):
+		return bidiClassNames["R"]
 	case r >= 0x20A0 && r <= 0x20CF:
 		return bidiClassNames["ET"]
 	default:

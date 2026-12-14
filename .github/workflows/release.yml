@@ -23,6 +23,12 @@ jobs:
       - name: Install syft for SBOM generation
         shell: pwsh
         run: choco install syft -y
+      - name: Embed Windows manifest (.syso)
+        shell: pwsh
+        run: |
+          go install github.com/akavel/rsrc@latest
+          rsrc -manifest cmd/bayan/bayan.exe.manifest -arch amd64 -o cmd/bayan/rsrc_windows_amd64.syso
+          rsrc -manifest cmd/bayan/bayan.exe.manifest -arch arm64 -o cmd/bayan/rsrc_windows_arm64.syso
       - uses: goreleaser/goreleaser-action@v6
         with:
           version: "~> v2"

@@ -1,5 +1,8 @@
 package main
 
+//go:generate rsrc -manifest bayan.exe.manifest -arch amd64 -o rsrc_windows_amd64.syso
+//go:generate rsrc -manifest bayan.exe.manifest -arch arm64 -o rsrc_windows_arm64.syso
+
 import (
 	"context"
 	"flag"
@@ -14,10 +17,12 @@ import (
 	"github.com/Mido191020/bayan/internal/a11y"
 	"github.com/Mido191020/bayan/internal/agy"
 	"github.com/Mido191020/bayan/internal/bidi"
+	"github.com/Mido191020/bayan/internal/pipeline"
 	"github.com/Mido191020/bayan/internal/pty"
 	"github.com/Mido191020/bayan/internal/term"
 	"github.com/Mido191020/bayan/internal/termcap"
 	"github.com/Mido191020/bayan/internal/tui"
+	pkgbidi "github.com/Mido191020/bayan/pkg/bidi"
 )
 
 var version = "v0.4.0"
@@ -468,7 +473,7 @@ func runRender(args []string) {
 		}
 		lines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
 		for _, line := range lines {
-			fmt.Println(bidi.RenderTerminalMarkdown(line, opts))
+			fmt.Println(renderPipeLine(line, opts))
 		}
 		return
 	}
@@ -547,6 +552,17 @@ func resolveAGYDir(override string) string {
 		os.Exit(1)
 	}
 	return dir
+}
+
+func renderPipeLine(line string, opts bidi.Options) string {
+	if opts.DisableBiDi {
+		return bidi.RenderTerminalMarkdown(line, opts)
+	}
+	styled, styles, links := pipeline.ParseStyledLine(line)
+	if len(styled) == 0 {
+		return ""
+	}
+	return pipeline.ProcessStyledLine(styled, styles, pkgbidi.Options{}, links)
 }
 
 func buildRenderOpts(widthFlag int, raw, noColor bool) bidi.Options {
