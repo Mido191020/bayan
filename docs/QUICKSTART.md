@@ -43,14 +43,12 @@ What `bayan doctor --fix` does:
 
 ## 3. Daily Workflows
 
-### Wrap Any Interactive CLI or AI Coding Agent (Live ConPTY)
+### Wrap Line-Streaming CLIs & Shells (Live ConPTY)
 ```powershell
-bayan run claude          # Claude Code with live Arabic RTL & shaping
-bayan run codex           # OpenAI Codex CLI
 bayan run pwsh            # PowerShell session with live Arabic RTL
 bayan agy                 # Antigravity CLI in-place
 ```
-- Full-screen TUIs (`vim`, `less`, alternate-screen apps) and inline-redraw spinners auto-bypass cleanly without corrupting scrollback.
+- Full-screen interactive TUIs (interactive `claude`, `codex`, `vim`, `less`) use Alt-Screen (`?1049h`) or absolute cursor positioning and **pass through untouched** so scrollback and layouts never corrupt. For AI CLIs, pipe print mode (`claude -p "..." | bayan -`) or use line-streaming output.
 - Nested `bayan` runs are protected automatically via `BAYAN_ACTIVE=1`.
 
 ### Pipe Multi-Line CLI Output (`git log`, logs, scripts)

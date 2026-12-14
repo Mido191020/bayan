@@ -3,68 +3,61 @@
 # بيان · `bayan`
 
 **Fix broken Arabic RTL & letter shaping directly inside Windows Terminal, VS Code, and PowerShell.**
-*One zero-dependency Go binary. Zero browser windows. Zero C libraries. Zero binary patching.*
+*One zero-dependency Go binary. No browser windows. No C libraries. No binary patching.*
 
 [![CI](https://github.com/Mido191020/bayan/actions/workflows/ci.yml/badge.svg)](https://github.com/Mido191020/bayan/actions/workflows/ci.yml)
 [![Latest Release](https://img.shields.io/github/v/release/Mido191020/bayan?sort=semver)](https://github.com/Mido191020/bayan/releases)
 [![License: MIT](https://img.shields.io/github/license/Mido191020/bayan)](./LICENSE)
 [![Go Version](https://img.shields.io/github/go-mod/go-version/Mido191020/bayan)](./go.mod)
 
-[60-Second Quickstart](./docs/QUICKSTART.md) · [Installation](#installation-guide) · [Usage](#usage--daily-workflows) · [Benchmarks & Architecture](#architecture--benchmarks) · [Launch Kit](./docs/MARKETING_LAUNCH_KIT.md)
+[Quickstart](#3-step-quickstart) · [What Works vs. Limits](#what-works-today-vs-known-limitations) · [Full Guide & Flags](./docs/QUICKSTART.md) · [Architecture](./docs/architecture/ARCHITECTURE.md)
 
 </div>
 
----
-
-> **بالعربية:** أداة طرفية خالصة (ملف `.exe` واحد بدون متصفح وبدون أي تبعيات خارجية) تصلح عرض اللغة العربية والتشكيل وأشكال لام ألف والنصوص التقنية المختلطة **مباشرة داخل نافذة Windows Terminal و VS Code و PowerShell** عبر تغليف `ConPTY` الحي أو تمرير المخرجات عبر الـ Pipe.
-
-## See the Difference (Real Windows Terminal Output)
-
-### Before vs. After
 ![bayan before and after Arabic RTL rendering in Windows Terminal](./docs/assets/before-after.png)
 
-### Real-World Showcase: Tashkeel, Paths, JSON, `git commit`, Lam-Alef & Live Colored Streaming
+<details>
+<summary><strong>More real-world output:</strong> Tashkeel, Windows paths, JSON, <code>git commit</code>, Lam-Alef &amp; colored streaming</summary>
+
 ![bayan real-world Arabic showcase with tashkeel, Windows paths, JSON, git commit, and live streaming](./docs/assets/showcase.png)
 
----
+</details>
 
-## Why `bayan`?
-
-Windows Terminal's `AtlasEngine` lays out character cells strictly left-to-right. Whenever Arabic prose mixes with code, paths, JSON, or flags inside CLI tools and AI coding agents (`claude`, `codex`, `agy`, `pwsh`, `git`):
-
-- Arabic words render backwards (`تم` → `مت`) and letters disconnect.
-- `الـ` Lam-Alef ligatures break into mangled glyphs.
-- Mixed technical tokens (`C:\dev\bayan\main.go`, `https://...`, `git commit -m`, `2026-12-14`, JSON) scramble into unreadable fragments.
-- Mouse-selecting visually shaped text copies broken Presentation Forms instead of clean logical Unicode.
-
-**`bayan` fixes all of this in-place at the terminal stream level**—with zero browser UI, zero external C libraries (`FriBidi`/`ICU`/`HarfBuzz`), and zero patching of target binaries.
+> **بالعربية:** أداة طرفية خالصة (ملف `.exe` واحد بدون متصفح أو تبعيات خارجية) تصلح عرض اللغة العربية والتشكيل ولام ألف والنصوص التقنية المختلطة مباشرة داخل Windows Terminal و VS Code و PowerShell.
 
 ---
 
-## Installation Guide
+## What Works Today vs. Known Limitations
 
-### Step 1 — Install (Zero Admin Required)
+| Status | Scenarios | Notes |
+|---|---|---|
+| **Works Today** | **Piped CLI output** (`git log \| bayan -`, `claude -p "..." \| bayan -`, Python/Node scripts) | Preserves every line break verbatim; shapes Arabic/Persian/Urdu, Lam-Alef (`لا`), and Tashkeel. |
+| **Works Today** | **Line-streaming commands** (`bayan run pwsh`, `bayan run <cmd>`, `bayan agy`) | Live ConPTY wrapper with automatic nested-run protection (`BAYAN_ACTIVE=1`) and `Ctrl+Y` logical Unicode copy. |
+| **Works Today** | **Mixed RTL/LTR technical text, ANSI colors & links** | Isolates Windows/Unix paths, URLs, JSON, and CLI flags (UTS #55); preserves SGR colors and OSC 8 hyperlinks. |
+| **Works Today** | **Safe terminal font repair** (`bayan doctor --fix`) | Appends `Courier New` fallback in Windows Terminal & VS Code `settings.json` with `[y/N]` prompt, JSONC comment preservation, and `.bayan.bak` backup. |
+| **Known Limitation** | **Full-screen interactive TUIs** (interactive `claude`, `codex`, `vim`, `less`) | Full-screen apps use Alt-Screen (`?1049h`) or absolute cursor positioning and **pass through untouched** so scrollback and layouts never corrupt. For AI CLIs, pipe print mode (`claude -p "..." \| bayan -`) or use line-streaming output. |
 
-Choose any of the 3 install channels:
+---
 
-#### Option A: One-Line PowerShell Installer (Recommended)
-Downloads the latest release, verifies SHA-256 checksums, updates your User `PATH`, adds a Windows Terminal `"Bayan (Arabic / RTL)"` profile, and runs `bayan doctor`:
+## 3-Step Quickstart
+
+### 1. Install (Zero Admin Required)
+
 ```powershell
+# Option A: One-line PowerShell installer (release binary + SHA-256 verify + PATH)
 irm https://raw.githubusercontent.com/Mido191020/bayan/main/install.ps1 | iex
-```
 
-#### Option B: Scoop
-```powershell
+# Option B: Scoop
 scoop bucket add bayan https://github.com/Mido191020/scoop-bayan
 scoop install bayan
-```
 
-#### Option C: Go Install (Go 1.24+)
-```powershell
+# Option C: Go 1.24+
 go install github.com/Mido191020/bayan/cmd/bayan@latest
 ```
 
-#### Option D: Build from Source
+<details>
+<summary>Build from source</summary>
+
 ```powershell
 git clone https://github.com/Mido191020/bayan.git
 Set-Location bayan
@@ -72,144 +65,48 @@ $env:CGO_ENABLED = "0"
 go build -ldflags="-s -w" -o bayan.exe .\cmd\bayan
 ```
 
-### Step 2 — Configure Arabic Fallback Font Safely (1 Command)
+</details>
 
-Stock Windows Terminal uses `Cascadia Mono`, which omits Arabic Presentation Forms-B (`U+FE70–U+FEFF`, `microsoft/cascadia-code#717`). Run:
+### 2. Fix Terminal Font Gaps (`bayan doctor --fix`)
+
+Stock Windows Terminal uses `Cascadia Mono`, which omits Arabic Presentation Forms-B (`U+FE70–U+FEFF`). Run this once right after installing:
 
 ```powershell
 bayan doctor --fix
 ```
 
-- Inspects both **Windows Terminal** (`settings.json`) and **VS Code** (`%APPDATA%\Code\User\settings.json`).
-- Proposes appending `Courier New` (e.g., `"Cascadia Mono, Courier New"`) so your English coding font stays untouched while Arabic connects cleanly.
-- **Always asks `[y/N]` confirmation** (pass `--yes` for non-interactive use), preserves JSONC comments (`//`, `/* */`), and creates a **`settings.json.bayan.bak`** backup first.
+This checks Windows Terminal and VS Code `settings.json`, asks `[y/N]` before appending `Courier New` as an Arabic fallback (leaving your English font unchanged), preserves JSONC comments, and saves a `settings.json.bayan.bak` backup.
 
-### Step 3 — Verify in 5 Seconds
+### 3. Pipe or Run
 
 ```powershell
+# Verify rendering in 5 seconds
 bayan demo
-```
 
-*(Optional)* Add PowerShell `$PROFILE` helpers (`agy-rtl`, `bay`, `Out-Bayan`) and UTF-8 console encoding:
-```powershell
-bayan init pwsh
-```
+# Pipe any CLI or AI print output
+git log -n 10 --oneline | bayan -
+claude -p "اشرح git rebase باختصار" | bayan -
 
----
-
-## Usage & Daily Workflows
-
-### 1. Live In-Place ConPTY Wrapper (`bayan run` / `bayan agy`)
-Wrap **any** interactive CLI, shell, or AI coding agent directly inside one terminal tab with live Arabic RTL & shaping:
-
-```powershell
-bayan run claude          # Claude Code with live Arabic RTL & shaping
-bayan run codex           # OpenAI Codex CLI
-bayan run pwsh            # PowerShell session with live Arabic RTL
-bayan agy                 # Antigravity CLI in-place
-bayan agy -c              # Continue last conversation
-```
-
-- **Full-Screen TUI Safe:** Automatically bypasses raw on Alt-Screen (`?1049h`/`?1047h`/`?47h`) and synchronized inline-redraw (`?2026h`) frames so `vim`, `less`, and spinners never corrupt scrollback.
-- **Nested Run Protection:** Sets `BAYAN_ACTIVE=1` automatically so nested `bayan` sessions never double-shape.
-- **Lossless Logical Copy:** Press **`Ctrl+Y`** inside `bayan agy` to copy the latest assistant turn in pure logical Unicode (`CF_UNICODETEXT`).
-
-### 2. Pipe Any CLI Output (`git log`, logs, scripts)
-Piped stdin (`-`) preserves every line break verbatim:
-
-```powershell
-git log -n 10 --oneline | bayan --width 80 -
-"خطأ 404: الملف C:\dev\bayan\main.go غير موجود" | bayan --width 78 -
+# Wrap a live streaming shell or command
+bayan run pwsh
 bayan render .\notes.md
 ```
 
-### 3. Live Split-Pane TUI (`bayan` / `bayan watch`)
-```powershell
-bayan                           # Track active conversation
-bayan watch -c <conversationId> # Watch a specific conversation
-bayan last --copy               # Print last turn + copy clean logical Markdown
-```
-
-| Key | Action |
-|---|---|
-| `↑` / `↓` or `k` / `j` | Scroll vertically |
-| `[` / `]` | Previous / next turn |
-| `c` | Copy selected turn as **clean logical Markdown** |
-| `1`–`9` | Copy fenced code block `#1`..`#9` verbatim |
-| `r` | Toggle **BiDi Shaped** vs **RAW Logical** |
-| `s` / `f` | Session switcher / Auto-follow |
-| `q` / `Esc` / `Ctrl+C` | Exit cleanly |
-
-### 4. Diagnostics, Accessibility & Overrides
-```powershell
-bayan doctor                              # 10-point diagnostic + WT/font/codepage/ConPTY check
-bayan doctor --fix                        # Opt-in safe JSONC font repair (WT & VS Code)
-bayan run --bidi-mode=auto|force|off cmd  # Override passive detection
-bayan run --accessible cmd                # Raw logical passthrough for screen readers (NVDA / Narrator)
-```
-
 ---
 
-## Core Capabilities (v1.0)
+## More Documentation
 
-| Area | What `bayan` Delivers |
-|---|---|
-| **BiDi & Shaping (`pkg/bidi`, `pkg/shaper`)** | Pure-Go Unicode UAX #9 engine, contextual Arabic/Persian/Urdu shaping, 1-cell Lam-Alef (`لا لأ لإ لآ`), zero-width Harakat/Tashkeel, UTS #55 LTR isolation (URLs, Windows/Unix paths, JSON, CLI flags), and Reorder Barriers (`│`/`┃`/`║`). |
-| **VT500 Stream Engine (`pkg/vt`)** | Zero-alloc pure-ASCII fast path, CSI `?2026h/l` 1s watchdog, OSC 133 semantic zones, OSC 8 hyperlink preservation (`id=bN`), Alt-Screen auto-bypass, and **1.2M+ fuzz executions with 0 crashes**. |
-| **Security Guards (`internal/security`)** | CVE-2021-42574 Trojan Source override/isolate closing, Unicode Tag (`U+E0000–U+E007F`) scrubber, Zalgo combining-mark cap (max 4), OSC `10/11/12;?` color-query leak guard, and 1 MiB unfinished-line ceiling. |
-| **Accessibility (`internal/a11y`)** | Automatic Windows screen reader detection (`SPI_GETSCREENREADER`, `Narrator.exe`, `SPI_GETHIGHCONTRAST`, `NO_COLOR`, `--a11y`) yielding natural logical Arabic. |
-| **Safe Font Repair (`internal/doctor`)** | Pure-Go OpenType `cmap`/`post`/`hmtx`/`name` parser + opt-in JSONC-safe `bayan doctor --fix` for Windows Terminal & VS Code with `.bayan.bak` backups. |
-
----
-
-## Architecture & Benchmarks
-
-### Performance (PGO-Optimized, Pure Go 1.24, `CGO_ENABLED=0`)
-- **Pure-ASCII Fast Path (`BenchmarkASCIIFastPath`):** `0 allocs/op`
-- **80-Column Arabic Line (`BenchmarkArabicLine80`):** `~18.8 µs/op`
-- **Root `go.mod` external dependencies:** `0`
-
-### Option E Split-Guarantee Data Flow
-```text
-Child Process (CLI / AI Agent) --> ConPTY (Win32 CreatePseudoConsole + Job Object)
-                                         |
-                                         v
-                         bayan (Pure Go 1.24, CGO_ENABLED=0)
-                    +-------------------------------------------+
-                    | VT500 Parser + 3-Mode Option E Split Gate |
-                    +-------------+---------------+-------------+
-                       BYPASS     |               |    FILTER
-                 (Alt-Screen,     v               v   (Prose & Pipes)
-                  ?2026h redraw, Raw Passthrough  UAX #9 + Shaper +
-                  DSR/DA, off)   (0 mutation)     Security/A11y Guards
-                    +-------------+---------------+-------------+
-                                         |
-                                         v
-                    Host Terminal (Windows Terminal / VS Code / etc.)
-```
-
-### Verification & Test Suite
-```powershell
-go vet ./...
-go test -race ./...
-```
-- **100-Case Adversarial Corpus** (`testdata/adversarial_100.json`) + **100-Case Torture Suite** (`testdata/torture_100.json`)
-- **1,000-Case Deterministic Stress Harness** (`internal/bidi/stress_1000_test.go`)
-- **Live Win32 ConPTY Tests** (`internal/pty/conpty_windows_test.go`)
-- **Isolated 2D VT Cell-Grid Oracle** (`test/vtharness`)
-- **Go Fuzz Targets** (`pkg/vt`, `internal/bidi`)
-
----
+- **[docs/QUICKSTART.md](./docs/QUICKSTART.md)** — Advanced flags (`--width`, `--bidi-mode`, `--accessible`), environment variables (`BAYAN_ACTIVE`, `BAYAN_BIDI_MODE`, `BAYAN_A11Y`), `bayan watch` / `bayan last --copy`, `bayan init pwsh`, and troubleshooting.
+- **[docs/architecture/ARCHITECTURE.md](./docs/architecture/ARCHITECTURE.md)** & **[DESIGN.md](./docs/architecture/DESIGN.md)** — 6-stage pure-Go pipeline (`pkg/bidi`, `pkg/shaper`, `pkg/vt`), security & screen-reader guards, and zero-alloc ASCII fast-path benchmarks (`~18.8 µs/op` per 80-col Arabic line).
+- **[docs/VERIFICATION_MATRIX.md](./docs/VERIFICATION_MATRIX.md)** — Adversarial & torture suites, ConPTY tests, and fuzzing targets (`go test -race ./...`).
 
 ## Uninstall / Rollback
 
-- Delete `bayan.exe` and remove the optional snippet from your PowerShell `$PROFILE`.
-- If you ran `bayan doctor --fix`, restore your original terminal settings anytime from `settings.json.bayan.bak`.
-
----
+- Delete `bayan.exe` (and remove the optional snippet from `$PROFILE` if you ran `bayan init pwsh`).
+- Restore original terminal settings anytime from `settings.json.bayan.bak`.
 
 ## Contributing, Security & License
 
-Contributions and gnarly Arabic/RTL test cases are welcome! See [CONTRIBUTING.md](./CONTRIBUTING.md), [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md), [SECURITY.md](./SECURITY.md), and [CHANGELOG.md](./CHANGELOG.md).
+Contributions and gnarly Arabic/RTL edge cases are welcome — see [CONTRIBUTING.md](./CONTRIBUTING.md), [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md), [SECURITY.md](./SECURITY.md), and [CHANGELOG.md](./CHANGELOG.md).
 
-Distributed under the **MIT License** ([LICENSE](./LICENSE)).
+Licensed under the **MIT License** ([LICENSE](./LICENSE)).
