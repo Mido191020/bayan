@@ -16,9 +16,9 @@ jobs:
       CGO_ENABLED: "0"
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Set up Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache: false
@@ -26,21 +26,37 @@ jobs:
         run: |
           go vet ./...
           go test -v -count=1 ./...
+      - name: Smoke-test release binary
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $tag = $env:GITHUB_REF_NAME
+          go build -trimpath -ldflags="-s -w -X main.version=$tag" -o "$env:RUNNER_TEMP\bayan_smoke.exe" ./cmd/bayan
+          $ver = & "$env:RUNNER_TEMP\bayan_smoke.exe" --version
+          if ($ver -notmatch [regex]::Escape($tag)) { throw "Expected version $tag, got: $ver" }
+          & "$env:RUNNER_TEMP\bayan_smoke.exe" doctor | Out-Null
+          $null = & "$env:RUNNER_TEMP\bayan_smoke.exe" nonexistent-subcommand 2>&1
+          if ($LASTEXITCODE -ne 2) { throw "Expected exit 2 for unknown subcommand, got $LASTEXITCODE" }
+          Remove-Item -Force "$env:RUNNER_TEMP\bayan_smoke.exe"
 
   release:
     name: Build & Publish Release
     needs: test-windows
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
 
     env:
       CGO_ENABLED: "0"
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache: false
@@ -87,6 +103,11 @@ jobs:
           done
 
           (cd dist && sha256sum *.zip *.tar.gz > checksums.txt)
+
+      - name: Generate artifact build provenance
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: 'dist/*.zip, dist/*.tar.gz'
 
       - name: Publish GitHub Release
         env:

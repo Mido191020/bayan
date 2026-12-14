@@ -23,10 +23,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache: false
@@ -61,6 +61,21 @@ jobs:
 
       - name: Run isolated 2D VT oracle (test/vtharness)
         run: cd test/vtharness && go test -v -count=1 ./...
+
+      - name: Validate PowerShell scripts (AST)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          foreach ($script in @("install.ps1", "scripts/manual_matrix_check.ps1")) {
+              $tokens = $null
+              $errors = $null
+              [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $script), [ref]$tokens, [ref]$errors)
+              if ($errors -and $errors.Count -gt 0) {
+                  throw "PowerShell syntax errors in $script`: $($errors | Out-String)"
+              }
+              Write-Host "PowerShell AST clean: $script"
+          }
 
       - name: Build binary
         shell: bash
