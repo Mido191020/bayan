@@ -48,7 +48,7 @@ What `bayan doctor --fix` does:
 bayan run pwsh            # PowerShell session with live Arabic RTL
 bayan agy                 # Antigravity CLI in-place
 ```
-- Full-screen interactive TUIs (interactive `claude`, `codex`, `vim`, `less`) use Alt-Screen (`?1049h`) or absolute cursor positioning and **pass through untouched** so scrollback and layouts never corrupt. For AI CLIs, pipe print mode (`claude -p "..." | bayan -`) or use line-streaming output.
+- Full-screen interactive TUIs (interactive `claude`, `codex`, `vim`, `less`) entering Alt-Screen (`?1049h`) or detected redraw sequences pass through untouched so scrollback and layouts never corrupt. Pass `--bidi-mode=off` when guaranteed untouched pass-through is needed, or pipe print mode (`claude -p "..." | bayan -`).
 - Nested `bayan` runs are protected automatically via `BAYAN_ACTIVE=1`.
 
 ### Pipe Multi-Line CLI Output (`git log`, logs, scripts)
@@ -56,7 +56,14 @@ bayan agy                 # Antigravity CLI in-place
 git log -n 10 --oneline | bayan --width 80 -
 "خطأ 404: الملف C:\dev\bayan\cmd\bayan\main.go غير موجود" | bayan --width 78 -
 ```
-Piped stdin (`-`) preserves every line break verbatim (it does not collapse multi-line CLI output into a single Markdown paragraph).
+Piped stdin (`-`) retains line separation (`\r\n` normalized to `\n`; it does not collapse multi-line CLI output into a single Markdown paragraph).
+
+### Shell Setup (`bayan init pwsh`)
+To add a helper function and `BAYAN_SHELL=pwsh` to your PowerShell profile:
+```powershell
+bayan init pwsh >> $PROFILE
+```
+Reload your profile (`. $PROFILE`) to use `bayan` directly with PowerShell splatting.
 
 ### Render Markdown Files
 ```powershell

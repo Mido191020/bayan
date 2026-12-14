@@ -31,11 +31,11 @@
 
 | Status | Scenarios | Notes |
 |---|---|---|
-| **Works Today** | **Piped CLI output** (`git log \| bayan -`, `claude -p "..." \| bayan -`, Python/Node scripts) | Preserves every line break verbatim; shapes Arabic/Persian/Urdu, Lam-Alef (`لا`), and Tashkeel. |
-| **Works Today** | **Line-streaming commands** (`bayan run pwsh`, `bayan run <cmd>`, `bayan agy`) | Live ConPTY wrapper with automatic nested-run protection (`BAYAN_ACTIVE=1`) and `Ctrl+Y` logical Unicode copy. |
+| **Works Today** | **Piped CLI output** (`git log \| bayan -`, `claude -p "..." \| bayan -`, Python/Node scripts) | Retains line separation (`\r\n` normalized to `\n`); shapes Arabic/Persian/Urdu, Lam-Alef (`لا`), and Tashkeel. |
+| **Works Today** | **Line-streaming commands** (`bayan run pwsh`, `bayan run <cmd>`, `bayan agy`) | Live ConPTY wrapper with automatic nested-run protection (`BAYAN_ACTIVE=1`); `Ctrl+Y` copies the latest **AGY** assistant response in clean logical Unicode. |
 | **Works Today** | **Mixed RTL/LTR technical text, ANSI colors & links** | Isolates Windows/Unix paths, URLs, JSON, and CLI flags (UTS #55); preserves SGR colors and OSC 8 hyperlinks. |
 | **Works Today** | **Safe terminal font repair** (`bayan doctor --fix`) | Appends `Courier New` fallback in Windows Terminal & VS Code `settings.json` with `[y/N]` prompt, JSONC comment preservation, and `.bayan.bak` backup. |
-| **Known Limitation** | **Full-screen interactive TUIs** (interactive `claude`, `codex`, `vim`, `less`) | Full-screen apps use Alt-Screen (`?1049h`) or absolute cursor positioning and **pass through untouched** so scrollback and layouts never corrupt. For AI CLIs, pipe print mode (`claude -p "..." \| bayan -`) or use line-streaming output. |
+| **Known Limitation** | **Full-screen interactive TUIs** (interactive `claude`, `codex`, `vim`, `less`) | Full-screen apps entering Alt-Screen (`?1049h`) or detected redraw sequences pass through untouched so scrollback and layouts never corrupt. Pass `--bidi-mode=off` when guaranteed untouched pass-through is needed, or pipe print mode (`claude -p "..." \| bayan -`). |
 
 ---
 
@@ -75,7 +75,7 @@ Stock Windows Terminal uses `Cascadia Mono`, which omits Arabic Presentation For
 bayan doctor --fix
 ```
 
-This checks Windows Terminal and VS Code `settings.json`, asks `[y/N]` before appending `Courier New` as an Arabic fallback (leaving your English font unchanged), preserves JSONC comments, and saves a `settings.json.bayan.bak` backup.
+This checks Windows Terminal and VS Code `settings.json`: when a `font` key exists, it asks `[y/N]` before appending `Courier New` as an Arabic fallback (leaving your English font unchanged), preserves JSONC comments, and saves a `settings.json.bayan.bak` backup. When an existing `settings.json` has no `font` key yet, `--fix` prints a JSON snippet for manual pasting without modifying the file or creating a backup.
 
 ### 3. Pipe or Run
 

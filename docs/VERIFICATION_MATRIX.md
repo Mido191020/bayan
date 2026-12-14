@@ -12,12 +12,14 @@ This document tracks what `bayan` verifies automatically in CI, what is manually
 | :--- | :--- | :--- | :--- |
 | **Windows Terminal (`AtlasEngine`)** | `internal/pty` (`ConPTY` + Job Objects) on `windows-latest`; `internal/termcap` (`WT_SESSION`) | Verified on Windows 11 + WT (`DejaVu Sans Mono` / `Courier New`): Arabic/Persian/Urdu shaping, `Lam-Alef`, `git diff`, tables, `Ctrl+Y` | Mouse drag-selection copies visual Presentation Forms (`microsoft/terminal#538`, `#20302` locked upstream); use `Ctrl+Y` / `c` / `bayan last --copy` for logical Unicode. |
 | **Legacy `conhost.exe`** | `internal/termcap` default fallback (`transform=true`) | Basic `bayan demo` / `bayan doctor` | `Ctrl+Y` works via `ReadConsoleInputW` (`Vk=0x59`); legacy GDI renderer font fallback varies by Windows locale. |
-| **VS Code Integrated Terminal** | `internal/termcap` (`TERM_PROGRAM=vscode` → `transform=true`) | — | Untested on real host in v0.4/v0.5; uses xterm.js/ConPTY backend. |
+| **VS Code Integrated Terminal** | `internal/termcap` (`TERM_PROGRAM=vscode` → `transform=true`) | — | Untested on real host in `v0.4.1`; uses xterm.js/ConPTY backend. |
 | **Git Bash (`mintty`)** | `internal/termcap` (`TERM_PROGRAM=mintty` → `transform=false`, `mintty-native-bidi`) | — | Untested on real host; `mintty` has native BiDi ON by default and uses Cygwin/MSYS2 PTY rather than Win32 `ConPTY`. |
 | **GNOME Terminal (`VTE >= 5800`)** | `internal/termcap` (`VTE_VERSION >= 5800` → `transform=false`) | — | Untested on real GNOME host; auto-disables `bayan` transform to prevent double-reordering. |
 | **KDE `Konsole`** | `internal/termcap` (`KONSOLE_VERSION` → `transform=false`) | — | Untested on real KDE host; auto-disables `bayan` transform because Konsole has native BiDi. |
 | **Kitty** | `internal/termcap` (`KITTY_WINDOW_ID` / `TERM_PROGRAM=kitty` → `transform=true`) | — | Untested on real host; Kitty `CSI u` `Ctrl+Y` supported in `internal/term`. |
-| **WezTerm** | `internal/termcap` (`TERM_PROGRAM=WezTerm` / `WEZTERM_EXECUTABLE` → `transform=true`) | — | Untested on real host. |
+| **Ghostty** | `internal/termcap` (`GHOSTTY_RESOURCES_DIR` / `TERM_PROGRAM=ghostty` → `transform=true`) | — | Untested on real host. |
+| **iTerm2** | `internal/termcap` (`TERM_PROGRAM=iterm.app` / `iterm2` → `transform=true`) | — | Untested on real host. |
+| **WezTerm** | `internal/termcap` (`TERM_PROGRAM=WezTerm` / `WEZTERM_PANE` / `WEZTERM_EXECUTABLE` → `transform=true`) | — | Untested on real host. |
 | **Alacritty** | `internal/termcap` (`ALACRITTY_WINDOW_ID` / `ALACRITTY_SOCKET` / `TERM_PROGRAM=alacritty` → `transform=true`) | — | Untested on real host. |
 | **`tmux` / GNU `screen`** | `internal/termcap` (`TMUX` / `STY` → `transform=false`) | — | Auto-disables transform under multiplexers to avoid corrupting outer pane layout. |
 
