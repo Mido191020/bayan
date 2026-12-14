@@ -45,11 +45,11 @@
 - [x] **6.5** Add a11y + security tests (zero `U+FE70–U+FEFF` under `--a11y`, `CVE-2021-42574`, tag smuggling, 10k-mark Zalgo).
 
 ## Batch 7 — Torture Test, PGO Benchmarks & Developer UX (`testdata/`, `cmd/bayan`)
-- [ ] **7.1** Create `testdata/torture_100.json` (100 canonical RTL/AI-CLI/table/security cases) + golden runner test.
-- [ ] **7.2** Add `internal/pipeline/pgo_bench_test.go` (`0 allocs/op` ASCII fast-path, `< 50 µs` / 80-col Arabic line) + generate `default.pgo`.
-- [ ] **7.3** Implement `bayan init pwsh|bash|zsh` + bounded logical ring buffer for `Ctrl+Y` / `OSC 52` copy.
-- [ ] **7.4** Upgrade `bayan doctor` to 10-point check (`--json`, `--lang=ar|en`, `DECRPM` native BiDi auto-yield probe).
-- [ ] **7.5** Implement `bayan record --redact <cmd>` anonymized ANSI/UTF-8 hex capture for bug reports.
+- [x] **7.1** Create `testdata/torture_100.json` (100 canonical RTL/AI-CLI/table/security cases) + golden runner test.
+- [x] **7.2** Add `internal/pipeline/pgo_bench_test.go` (`0 allocs/op` ASCII fast-path, `< 50 µs` / 80-col Arabic line) + generate `default.pgo`.
+- [x] **7.3** Implement `bayan init pwsh|bash|zsh` + bounded logical ring buffer for `Ctrl+Y` / `OSC 52` copy.
+- [x] **7.4** Upgrade `bayan doctor` to 10-point check (`--json`, `--lang=ar|en`, `DECRPM` native BiDi auto-yield probe).
+- [x] **7.5** Implement `bayan record --redact <cmd>` anonymized ANSI/UTF-8 hex capture for bug reports.
 
 ## Batch 8 — Signed Supply-Chain Release (`v1.0.0`)
 - [ ] **8.1** Add `.goreleaser.yml` (`windows/amd64,arm64`, `linux/amd64,arm64`, `darwin/arm64`, `-trimpath`, SPDX SBOM, keyless `cosign`).

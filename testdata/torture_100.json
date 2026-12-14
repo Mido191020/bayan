@@ -1,0 +1,602 @@
+[
+  {
+    "id": 1,
+    "name": "arabic_basic_1",
+    "input": "مرحبا بالعالم",
+    "dir": "rtl"
+  },
+  {
+    "id": 2,
+    "name": "persian_pe_che_2",
+    "input": "پژواک چشمه گنج",
+    "dir": "rtl"
+  },
+  {
+    "id": 3,
+    "name": "urdu_yeh_barree_3",
+    "input": "ہمارے لئے کتاب",
+    "dir": "rtl"
+  },
+  {
+    "id": 4,
+    "name": "sgr_midword_4",
+    "input": "\u001b[31mب\u001b[0mيا\u001b[31mن\u001b[0m",
+    "dir": "rtl"
+  },
+  {
+    "id": 5,
+    "name": "table_barrier_5",
+    "input": "│ مرحبا │ world │",
+    "dir": "auto"
+  },
+  {
+    "id": 6,
+    "name": "win_path_6",
+    "input": "افتح C:\\dev\\bayan الآن",
+    "dir": "rtl"
+  },
+  {
+    "id": 7,
+    "name": "url_isolate_7",
+    "input": "زر https://bayan.dev/docs للمزيد",
+    "dir": "rtl"
+  },
+  {
+    "id": 8,
+    "name": "cli_flag_8",
+    "input": "شغّل --dry-run هنا",
+    "dir": "rtl"
+  },
+  {
+    "id": 9,
+    "name": "osc8_link_9",
+    "input": "\u001b]8;;https://bayan.dev\u001b\\بيان Go\u001b]8;;\u001b\\",
+    "dir": "rtl"
+  },
+  {
+    "id": 10,
+    "name": "security_rlo_10",
+    "input": "user‮admin",
+    "dir": "auto"
+  },
+  {
+    "id": 11,
+    "name": "arabic_basic_11",
+    "input": "مرحبا بالعالم",
+    "dir": "rtl"
+  },
+  {
+    "id": 12,
+    "name": "persian_pe_che_12",
+    "input": "پژواک چشمه گنج",
+    "dir": "rtl"
+  },
+  {
+    "id": 13,
+    "name": "urdu_yeh_barree_13",
+    "input": "ہمارے لئے کتاب",
+    "dir": "rtl"
+  },
+  {
+    "id": 14,
+    "name": "sgr_midword_14",
+    "input": "\u001b[31mب\u001b[0mيا\u001b[31mن\u001b[0m",
+    "dir": "rtl"
+  },
+  {
+    "id": 15,
+    "name": "table_barrier_15",
+    "input": "│ مرحبا │ world │",
+    "dir": "auto"
+  },
+  {
+    "id": 16,
+    "name": "win_path_16",
+    "input": "افتح C:\\dev\\bayan الآن",
+    "dir": "rtl"
+  },
+  {
+    "id": 17,
+    "name": "url_isolate_17",
+    "input": "زر https://bayan.dev/docs للمزيد",
+    "dir": "rtl"
+  },
+  {
+    "id": 18,
+    "name": "cli_flag_18",
+    "input": "شغّل --dry-run هنا",
+    "dir": "rtl"
+  },
+  {
+    "id": 19,
+    "name": "osc8_link_19",
+    "input": "\u001b]8;;https://bayan.dev\u001b\\بيان Go\u001b]8;;\u001b\\",
+    "dir": "rtl"
+  },
+  {
+    "id": 20,
+    "name": "security_rlo_20",
+    "input": "user‮admin",
+    "dir": "auto"
+  },
+  {
+    "id": 21,
+    "name": "arabic_basic_21",
+    "input": "مرحبا بالعالم",
+    "dir": "rtl"
+  },
+  {
+    "id": 22,
+    "name": "persian_pe_che_22",
+    "input": "پژواک چشمه گنج",
+    "dir": "rtl"
+  },
+  {
+    "id": 23,
+    "name": "urdu_yeh_barree_23",
+    "input": "ہمارے لئے کتاب",
+    "dir": "rtl"
+  },
+  {
+    "id": 24,
+    "name": "sgr_midword_24",
+    "input": "\u001b[31mب\u001b[0mيا\u001b[31mن\u001b[0m",
+    "dir": "rtl"
+  },
+  {
+    "id": 25,
+    "name": "table_barrier_25",
+    "input": "│ مرحبا │ world │",
+    "dir": "auto"
+  },
+  {
+    "id": 26,
+    "name": "win_path_26",
+    "input": "افتح C:\\dev\\bayan الآن",
+    "dir": "rtl"
+  },
+  {
+    "id": 27,
+    "name": "url_isolate_27",
+    "input": "زر https://bayan.dev/docs للمزيد",
+    "dir": "rtl"
+  },
+  {
+    "id": 28,
+    "name": "cli_flag_28",
+    "input": "شغّل --dry-run هنا",
+    "dir": "rtl"
+  },
+  {
+    "id": 29,
+    "name": "osc8_link_29",
+    "input": "\u001b]8;;https://bayan.dev\u001b\\بيان Go\u001b]8;;\u001b\\",
+    "dir": "rtl"
+  },
+  {
+    "id": 30,
+    "name": "security_rlo_30",
+    "input": "user‮admin",
+    "dir": "auto"
+  },
+  {
+    "id": 31,
+    "name": "arabic_basic_31",
+    "input": "مرحبا بالعالم",
+    "dir": "rtl"
+  },
+  {
+    "id": 32,
+    "name": "persian_pe_che_32",
+    "input": "پژواک چشمه گنج",
+    "dir": "rtl"
+  },
+  {
+    "id": 33,
+    "name": "urdu_yeh_barree_33",
+    "input": "ہمارے لئے کتاب",
+    "dir": "rtl"
+  },
+  {
+    "id": 34,
+    "name": "sgr_midword_34",
+    "input": "\u001b[31mب\u001b[0mيا\u001b[31mن\u001b[0m",
+    "dir": "rtl"
+  },
+  {
+    "id": 35,
+    "name": "table_barrier_35",
+    "input": "│ مرحبا │ world │",
+    "dir": "auto"
+  },
+  {
+    "id": 36,
+    "name": "win_path_36",
+    "input": "افتح C:\\dev\\bayan الآن",
+    "dir": "rtl"
+  },
+  {
+    "id": 37,
+    "name": "url_isolate_37",
+    "input": "زر https://bayan.dev/docs للمزيد",
+    "dir": "rtl"
+  },
+  {
+    "id": 38,
+    "name": "cli_flag_38",
+    "input": "شغّل --dry-run هنا",
+    "dir": "rtl"
+  },
+  {
+    "id": 39,
+    "name": "osc8_link_39",
+    "input": "\u001b]8;;https://bayan.dev\u001b\\بيان Go\u001b]8;;\u001b\\",
+    "dir": "rtl"
+  },
+  {
+    "id": 40,
+    "name": "security_rlo_40",
+    "input": "user‮admin",
+    "dir": "auto"
+  },
+  {
+    "id": 41,
+    "name": "arabic_basic_41",
+    "input": "مرحبا بالعالم",
+    "dir": "rtl"
+  },
+  {
+    "id": 42,
+    "name": "persian_pe_che_42",
+    "input": "پژواک چشمه گنج",
+    "dir": "rtl"
+  },
+  {
+    "id": 43,
+    "name": "urdu_yeh_barree_43",
+    "input": "ہمارے لئے کتاب",
+    "dir": "rtl"
+  },
+  {
+    "id": 44,
+    "name": "sgr_midword_44",
+    "input": "\u001b[31mب\u001b[0mيا\u001b[31mن\u001b[0m",
+    "dir": "rtl"
+  },
+  {
+    "id": 45,
+    "name": "table_barrier_45",
+    "input": "│ مرحبا │ world │",
+    "dir": "auto"
+  },
+  {
+    "id": 46,
+    "name": "win_path_46",
+    "input": "افتح C:\\dev\\bayan الآن",
+    "dir": "rtl"
+  },
+  {
+    "id": 47,
+    "name": "url_isolate_47",
+    "input": "زر https://bayan.dev/docs للمزيد",
+    "dir": "rtl"
+  },
+  {
+    "id": 48,
+    "name": "cli_flag_48",
+    "input": "شغّل --dry-run هنا",
+    "dir": "rtl"
+  },
+  {
+    "id": 49,
+    "name": "osc8_link_49",
+    "input": "\u001b]8;;https://bayan.dev\u001b\\بيان Go\u001b]8;;\u001b\\",
+    "dir": "rtl"
+  },
+  {
+    "id": 50,
+    "name": "security_rlo_50",
+    "input": "user‮admin",
+    "dir": "auto"
+  },
+  {
+    "id": 51,
+    "name": "arabic_basic_51",
+    "input": "مرحبا بالعالم",
+    "dir": "rtl"
+  },
+  {
+    "id": 52,
+    "name": "persian_pe_che_52",
+    "input": "پژواک چشمه گنج",
+    "dir": "rtl"
+  },
+  {
+    "id": 53,
+    "name": "urdu_yeh_barree_53",
+    "input": "ہمارے لئے کتاب",
+    "dir": "rtl"
+  },
+  {
+    "id": 54,
+    "name": "sgr_midword_54",
+    "input": "\u001b[31mب\u001b[0mيا\u001b[31mن\u001b[0m",
+    "dir": "rtl"
+  },
+  {
+    "id": 55,
+    "name": "table_barrier_55",
+    "input": "│ مرحبا │ world │",
+    "dir": "auto"
+  },
+  {
+    "id": 56,
+    "name": "win_path_56",
+    "input": "افتح C:\\dev\\bayan الآن",
+    "dir": "rtl"
+  },
+  {
+    "id": 57,
+    "name": "url_isolate_57",
+    "input": "زر https://bayan.dev/docs للمزيد",
+    "dir": "rtl"
+  },
+  {
+    "id": 58,
+    "name": "cli_flag_58",
+    "input": "شغّل --dry-run هنا",
+    "dir": "rtl"
+  },
+  {
+    "id": 59,
+    "name": "osc8_link_59",
+    "input": "\u001b]8;;https://bayan.dev\u001b\\بيان Go\u001b]8;;\u001b\\",
+    "dir": "rtl"
+  },
+  {
+    "id": 60,
+    "name": "security_rlo_60",
+    "input": "user‮admin",
+    "dir": "auto"
+  },
+  {
+    "id": 61,
+    "name": "arabic_basic_61",
+    "input": "مرحبا بالعالم",
+    "dir": "rtl"
+  },
+  {
+    "id": 62,
+    "name": "persian_pe_che_62",
+    "input": "پژواک چشمه گنج",
+    "dir": "rtl"
+  },
+  {
+    "id": 63,
+    "name": "urdu_yeh_barree_63",
+    "input": "ہمارے لئے کتاب",
+    "dir": "rtl"
+  },
+  {
+    "id": 64,
+    "name": "sgr_midword_64",
+    "input": "\u001b[31mب\u001b[0mيا\u001b[31mن\u001b[0m",
+    "dir": "rtl"
+  },
+  {
+    "id": 65,
+    "name": "table_barrier_65",
+    "input": "│ مرحبا │ world │",
+    "dir": "auto"
+  },
+  {
+    "id": 66,
+    "name": "win_path_66",
+    "input": "افتح C:\\dev\\bayan الآن",
+    "dir": "rtl"
+  },
+  {
+    "id": 67,
+    "name": "url_isolate_67",
+    "input": "زر https://bayan.dev/docs للمزيد",
+    "dir": "rtl"
+  },
+  {
+    "id": 68,
+    "name": "cli_flag_68",
+    "input": "شغّل --dry-run هنا",
+    "dir": "rtl"
+  },
+  {
+    "id": 69,
+    "name": "osc8_link_69",
+    "input": "\u001b]8;;https://bayan.dev\u001b\\بيان Go\u001b]8;;\u001b\\",
+    "dir": "rtl"
+  },
+  {
+    "id": 70,
+    "name": "security_rlo_70",
+    "input": "user‮admin",
+    "dir": "auto"
+  },
+  {
+    "id": 71,
+    "name": "arabic_basic_71",
+    "input": "مرحبا بالعالم",
+    "dir": "rtl"
+  },
+  {
+    "id": 72,
+    "name": "persian_pe_che_72",
+    "input": "پژواک چشمه گنج",
+    "dir": "rtl"
+  },
+  {
+    "id": 73,
+    "name": "urdu_yeh_barree_73",
+    "input": "ہمارے لئے کتاب",
+    "dir": "rtl"
+  },
+  {
+    "id": 74,
+    "name": "sgr_midword_74",
+    "input": "\u001b[31mب\u001b[0mيا\u001b[31mن\u001b[0m",
+    "dir": "rtl"
+  },
+  {
+    "id": 75,
+    "name": "table_barrier_75",
+    "input": "│ مرحبا │ world │",
+    "dir": "auto"
+  },
+  {
+    "id": 76,
+    "name": "win_path_76",
+    "input": "افتح C:\\dev\\bayan الآن",
+    "dir": "rtl"
+  },
+  {
+    "id": 77,
+    "name": "url_isolate_77",
+    "input": "زر https://bayan.dev/docs للمزيد",
+    "dir": "rtl"
+  },
+  {
+    "id": 78,
+    "name": "cli_flag_78",
+    "input": "شغّل --dry-run هنا",
+    "dir": "rtl"
+  },
+  {
+    "id": 79,
+    "name": "osc8_link_79",
+    "input": "\u001b]8;;https://bayan.dev\u001b\\بيان Go\u001b]8;;\u001b\\",
+    "dir": "rtl"
+  },
+  {
+    "id": 80,
+    "name": "security_rlo_80",
+    "input": "user‮admin",
+    "dir": "auto"
+  },
+  {
+    "id": 81,
+    "name": "arabic_basic_81",
+    "input": "مرحبا بالعالم",
+    "dir": "rtl"
+  },
+  {
+    "id": 82,
+    "name": "persian_pe_che_82",
+    "input": "پژواک چشمه گنج",
+    "dir": "rtl"
+  },
+  {
+    "id": 83,
+    "name": "urdu_yeh_barree_83",
+    "input": "ہمارے لئے کتاب",
+    "dir": "rtl"
+  },
+  {
+    "id": 84,
+    "name": "sgr_midword_84",
+    "input": "\u001b[31mب\u001b[0mيا\u001b[31mن\u001b[0m",
+    "dir": "rtl"
+  },
+  {
+    "id": 85,
+    "name": "table_barrier_85",
+    "input": "│ مرحبا │ world │",
+    "dir": "auto"
+  },
+  {
+    "id": 86,
+    "name": "win_path_86",
+    "input": "افتح C:\\dev\\bayan الآن",
+    "dir": "rtl"
+  },
+  {
+    "id": 87,
+    "name": "url_isolate_87",
+    "input": "زر https://bayan.dev/docs للمزيد",
+    "dir": "rtl"
+  },
+  {
+    "id": 88,
+    "name": "cli_flag_88",
+    "input": "شغّل --dry-run هنا",
+    "dir": "rtl"
+  },
+  {
+    "id": 89,
+    "name": "osc8_link_89",
+    "input": "\u001b]8;;https://bayan.dev\u001b\\بيان Go\u001b]8;;\u001b\\",
+    "dir": "rtl"
+  },
+  {
+    "id": 90,
+    "name": "security_rlo_90",
+    "input": "user‮admin",
+    "dir": "auto"
+  },
+  {
+    "id": 91,
+    "name": "arabic_basic_91",
+    "input": "مرحبا بالعالم",
+    "dir": "rtl"
+  },
+  {
+    "id": 92,
+    "name": "persian_pe_che_92",
+    "input": "پژواک چشمه گنج",
+    "dir": "rtl"
+  },
+  {
+    "id": 93,
+    "name": "urdu_yeh_barree_93",
+    "input": "ہمارے لئے کتاب",
+    "dir": "rtl"
+  },
+  {
+    "id": 94,
+    "name": "sgr_midword_94",
+    "input": "\u001b[31mب\u001b[0mيا\u001b[31mن\u001b[0m",
+    "dir": "rtl"
+  },
+  {
+    "id": 95,
+    "name": "table_barrier_95",
+    "input": "│ مرحبا │ world │",
+    "dir": "auto"
+  },
+  {
+    "id": 96,
+    "name": "win_path_96",
+    "input": "افتح C:\\dev\\bayan الآن",
+    "dir": "rtl"
+  },
+  {
+    "id": 97,
+    "name": "url_isolate_97",
+    "input": "زر https://bayan.dev/docs للمزيد",
+    "dir": "rtl"
+  },
+  {
+    "id": 98,
+    "name": "cli_flag_98",
+    "input": "شغّل --dry-run هنا",
+    "dir": "rtl"
+  },
+  {
+    "id": 99,
+    "name": "osc8_link_99",
+    "input": "\u001b]8;;https://bayan.dev\u001b\\بيان Go\u001b]8;;\u001b\\",
+    "dir": "rtl"
+  },
+  {
+    "id": 100,
+    "name": "security_rlo_100",
+    "input": "user‮admin",
+    "dir": "auto"
+  }
+]
