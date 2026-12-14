@@ -8,6 +8,7 @@
 
 ## v1.1 (Next)
 - Enhanced Persian, Urdu, and Hebrew contextual shaping & UCD conformance coverage.
+- Dedicated golden test vectors for Persian/Farsi (`پ`, `چ`, `ژ`, `گ`, `ک`, `ی`) and `docs/i18n/fa/` quickstart.
 - Expanded `bayan doctor` font/cmap diagnostics for `.ttc` collections and Linux/macOS terminal profiles.
 - Additional shell integrations (`zsh`, `bash`, `fish`) alongside `pwsh`.
 

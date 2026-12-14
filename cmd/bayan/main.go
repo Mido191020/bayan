@@ -230,6 +230,7 @@ func runWrappedCmd(args []string) {
 	fs.StringVar(&agyDir, "agy-dir", "", "Path to AGY data directory (used for Ctrl+Y lossless copy)")
 	fs.StringVar(&bidiMode, "bidi-mode", "", "BiDi mode: auto, force, or off")
 	fs.BoolVar(&accessible, "accessible", false, "Raw logical passthrough for screen readers")
+	fs.BoolVar(&accessible, "a11y", false, "Alias for --accessible")
 	_ = fs.Parse(args)
 
 	res := resolveBidiOrExit(bidiMode, accessible)
@@ -273,6 +274,7 @@ func runWatch(args []string) {
 	fs.BoolVar(&raw, "raw", false, "Start with BiDi disabled")
 	fs.StringVar(&bidiMode, "bidi-mode", "", "BiDi mode: auto, force, or off")
 	fs.BoolVar(&accessible, "accessible", false, "Raw logical passthrough for screen readers")
+	fs.BoolVar(&accessible, "a11y", false, "Alias for --accessible")
 	_ = fs.Parse(args)
 
 	res := resolveBidiOrExit(bidiMode, accessible)
@@ -322,6 +324,7 @@ func runLast(args []string) {
 	fs.BoolVar(&noColor, "no-color", false, "Disable ANSI colors")
 	fs.StringVar(&bidiMode, "bidi-mode", "", "BiDi mode: auto, force, or off")
 	fs.BoolVar(&accessible, "accessible", false, "Raw logical passthrough for screen readers")
+	fs.BoolVar(&accessible, "a11y", false, "Alias for --accessible")
 	_ = fs.Parse(args)
 
 	res := resolveBidiOrExit(bidiMode, accessible)
@@ -439,6 +442,7 @@ func runRender(args []string) {
 	fs.BoolVar(&noColor, "no-color", false, "Disable ANSI colors")
 	fs.StringVar(&bidiMode, "bidi-mode", "", "BiDi mode: auto, force, or off")
 	fs.BoolVar(&accessible, "accessible", false, "Raw logical passthrough for screen readers")
+	fs.BoolVar(&accessible, "a11y", false, "Alias for --accessible")
 	_ = fs.Parse(args)
 
 	res := resolveBidiOrExit(bidiMode, accessible)

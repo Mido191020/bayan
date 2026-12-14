@@ -368,7 +368,14 @@ func renderTerminalTable(rows []string, opts Options) []string {
 			}
 			dir := ClassifyDirection(raw)
 			laid := LayoutLines(raw, dir, cellOpts.Width, cellOpts)
-			cellText := strings.Join(laid, " ")
+			cellText := ""
+			if len(laid) > 0 {
+				if opts.Width > 0 {
+					cellText = laid[0]
+				} else {
+					cellText = strings.Join(laid, " ")
+				}
+			}
 			rendered[r][c] = cellText
 			if w := VisibleWidth(cellText); w > colWidths[c] {
 				colWidths[c] = w

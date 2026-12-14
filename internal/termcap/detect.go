@@ -88,6 +88,15 @@ func parseMode(raw string) BidiMode {
 }
 
 func detectAuto() (bool, string) {
+	// Native-BiDi / multiplexer passthrough guards must run before outer-terminal
+	// env vars (which may be inherited inside tmux/screen).
+	if os.Getenv("TMUX") != "" {
+		return false, "tmux"
+	}
+	if os.Getenv("STY") != "" {
+		return false, "screen"
+	}
+
 	// Explicit outer terminals take precedence over inherited VTE/Konsole vars.
 	if os.Getenv("WT_SESSION") != "" {
 		return true, "windows-terminal"
@@ -113,13 +122,7 @@ func detectAuto() (bool, string) {
 		return true, termProg
 	}
 
-	// Native-BiDi / multiplexer passthrough guards.
-	if os.Getenv("TMUX") != "" {
-		return false, "tmux"
-	}
-	if os.Getenv("STY") != "" {
-		return false, "screen"
-	}
+	// Native-BiDi / terminal passthrough guards.
 	if vte := strings.TrimSpace(os.Getenv("VTE_VERSION")); vte != "" {
 		if n, err := strconv.Atoi(vte); err == nil && n >= 5800 {
 			return false, "vte>=5800"
