@@ -40,7 +40,6 @@ docs/
 3. **Preserve ANSI & OSC 8 sequences:** `TransformANSILine`, `StreamFilter`, and `VisibleWidth` must keep ANSI SGR colors, `ConPTY` `\x1b[<N>C` cursor advances, and BEL/ST-terminated OSC 8 hyperlinks intact without miscounting visible width.
 4. **Isolate technical LTR tokens:** Windows/Unix paths, URLs, ISO dates, decimals, CLI flags, inline code, and SQL expressions must stay strictly LTR inside RTL prose, and `bayan | bayan` must remain idempotent for Arabic/Persian/Urdu Presentation Forms (`IsAlreadyTerminalShaped`).
 5. **Lossless logical clipboard & read-only transcripts:** `Ctrl+Y`, `c`, `1`–`9`, and `bayan last --copy` must copy untouched logical Unicode (never visual Presentation Forms). `internal/agy` must remain strictly read-only and reject invalid conversation IDs (`IsValidConversationID`).
-6. **Branch discipline (`feat/v1.0`):** All v1.0 development, docs, and commits MUST happen on branch `feat/v1.0` (never commit directly to `main`).
 
 ## Build, Format, Vet & Test Commands
 

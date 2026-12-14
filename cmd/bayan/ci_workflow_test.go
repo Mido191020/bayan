@@ -28,7 +28,7 @@ func TestCICDWorkflowsAndInstallerInvariants(t *testing.T) {
 		"windows-latest",
 		"ubuntu-latest",
 		"macos-latest",
-		`CGO_ENABLED: "1"`,
+		`CGO_ENABLED: "0"`,
 		"gofmt -l .",
 		"go vet ./...",
 		"test/vtharness",
@@ -53,7 +53,7 @@ func TestCICDWorkflowsAndInstallerInvariants(t *testing.T) {
 		"actions/attest-build-provenance@v4",
 		"id-token: write",
 		"attestations: write",
-		"dist/checksums.txt",
+		"sha256sum *.zip *.tar.gz > checksums.txt",
 		"bayan_smoke.exe",
 	} {
 		if !strings.Contains(rel, want) {

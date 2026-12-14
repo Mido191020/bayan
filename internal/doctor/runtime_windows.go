@@ -13,13 +13,7 @@ var (
 func checkOSRuntime() []Finding {
 	var out []Finding
 	cp, _, _ := procGetConsoleOutCP.Call()
-	if cp == 0 {
-		out = append(out, Finding{
-			Code:     "WIN_CODEPAGE_UNKNOWN",
-			Severity: SeverityWarn,
-			Message:  "No console attached (GetConsoleOutputCP returned 0).",
-		})
-	} else if cp != 65001 {
+	if cp != 0 && cp != 65001 {
 		out = append(out, Finding{
 			Code:     "WIN_CODEPAGE_NOT_UTF8",
 			Severity: SeverityWarn,

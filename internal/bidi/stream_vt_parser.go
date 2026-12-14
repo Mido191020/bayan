@@ -312,16 +312,6 @@ func (f *StreamFilter) dispatchSeq(now time.Time) error {
 		return nil
 	}
 
-	// Strip OSC 10/11/12;? color query leaks from child output.
-	if bytes.HasPrefix(seq, []byte("\x1b]")) && len(seq) > 2 {
-		payload := bytes.TrimLeft(seq[2:], "0")
-		if bytes.HasPrefix(payload, []byte("10;?")) ||
-			bytes.HasPrefix(payload, []byte("11;?")) ||
-			bytes.HasPrefix(payload, []byte("12;?")) {
-			return nil
-		}
-	}
-
 	// OSC (\x1b]...) and other ESC sequences
 	f.routeRaw(seq, false)
 	return nil
