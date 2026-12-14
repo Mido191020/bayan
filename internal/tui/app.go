@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Mido191020/bayan/internal/agy"
 	"github.com/Mido191020/bayan/internal/bidi"
@@ -109,7 +110,7 @@ func Run(ctx context.Context, agyDir, initialConvID string, initialRaw bool) err
 			if len(t.ToolCalls) > 0 {
 				var names []string
 				for _, tc := range t.ToolCalls {
-					names = append(names, tc.Name)
+					names = append(names, sanitize.ForClipboard(tc.Name, false))
 				}
 				all = append(all, fmt.Sprintf(" \x1b[38;5;242m⚙ Tools: %s\x1b[0m", strings.Join(names, ", ")))
 			}
@@ -261,11 +262,11 @@ func Run(ctx context.Context, agyDir, initialConvID string, initialRaw bool) err
 		// 3. Feedback / Status Line
 		if statusMsg != "" && time.Now().Before(statusUntil) {
 			buf.WriteString("\x1b[38;5;84;1m ")
-			buf.WriteString(statusMsg)
+			buf.WriteString(padOrClipRunes(sanitize.ForClipboard(statusMsg, false), max(1, cols-1)))
 			buf.WriteString("\x1b[0m\x1b[K\n")
 		} else {
 			buf.WriteString("\x1b[38;5;244m AGY Dir: ")
-			buf.WriteString(agyDir)
+			buf.WriteString(padOrClipRunes(sanitize.ForClipboard(agyDir, false), max(1, cols-22)))
 			buf.WriteString(" (read-only)\x1b[0m\x1b[K\n")
 		}
 
@@ -322,8 +323,10 @@ func Run(ctx context.Context, agyDir, initialConvID string, initialRaw bool) err
 						pickerOpen = false
 					}
 				case term.KeyResize:
-					cols, rows = ev.Cols, ev.Rows
-					rebuildLayout()
+					if ev.Cols > 0 && ev.Rows > 0 {
+						cols, rows = ev.Cols, ev.Rows
+						rebuildLayout()
+					}
 				}
 				draw()
 				continue
@@ -335,8 +338,10 @@ func Run(ctx context.Context, agyDir, initialConvID string, initialRaw bool) err
 			case term.KeyEscape:
 				return nil
 			case term.KeyResize:
-				cols, rows = ev.Cols, ev.Rows
-				rebuildLayout()
+				if ev.Cols > 0 && ev.Rows > 0 {
+					cols, rows = ev.Cols, ev.Rows
+					rebuildLayout()
+				}
 			case term.KeyUp:
 				scrollOffset = max(0, scrollOffset-2)
 				followBottom = false
@@ -429,6 +434,11 @@ func Run(ctx context.Context, agyDir, initialConvID string, initialRaw bool) err
 			lastPoll = time.Now()
 			if refreshDiskSignatures() {
 				reloadData()
+				if len(sessions) == 0 {
+					pickerIdx = 0
+				} else if pickerIdx >= len(sessions) {
+					pickerIdx = len(sessions) - 1
+				}
 				draw()
 			} else if statusMsg != "" && time.Now().After(statusUntil) {
 				statusMsg = ""
@@ -512,13 +522,30 @@ func padOrClipRunes(s string, width int) string {
 	var b strings.Builder
 	b.Grow(len(s))
 	curW := 0
-	for _, r := range s {
+	for i := 0; i < len(s); {
+		if s[i] == 0x1B && i+1 < len(s) && s[i+1] == '[' {
+			j := i + 2
+			for j < len(s) && !(s[j] >= 0x40 && s[j] <= 0x7E) {
+				j++
+			}
+			if j < len(s) {
+				j++
+			}
+			b.WriteString(s[i:j])
+			i = j
+			continue
+		}
+		r, size := utf8.DecodeRuneInString(s[i:])
+		if size <= 0 {
+			size = 1
+		}
 		rw := bidi.VisibleWidth(string(r))
 		if curW+rw > width {
 			break
 		}
 		b.WriteRune(r)
 		curW += rw
+		i += size
 	}
 	if curW < width {
 		b.WriteString(strings.Repeat(" ", width-curW))

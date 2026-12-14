@@ -15,12 +15,12 @@ import (
 
 // PE machine constants for architecture validation.
 const (
-	peMachineI386     uint16 = 0x014c
-	peMachineAMD64    uint16 = 0x8664
-	peMachineARM64    uint16 = 0xaa64
-	peCharDLL         uint16 = 0x2000
-	loadLibSearchDir  uint32 = 0x00000100
-	loadLibSearchSys  uint32 = 0x00000800
+	peMachineI386    uint16 = 0x014c
+	peMachineAMD64   uint16 = 0x8664
+	peMachineARM64   uint16 = 0xaa64
+	peCharDLL        uint16 = 0x2000
+	loadLibSearchDir uint32 = 0x00000100
+	loadLibSearchSys uint32 = 0x00000800
 )
 
 var procLoadLibraryExW = k32.NewProc("LoadLibraryExW")

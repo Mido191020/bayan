@@ -17,9 +17,15 @@ func InitConsole() {}
 func TerminalSize() (cols, rows int) {
 	cols, rows = 100, 30
 	if v, err := strconv.Atoi(os.Getenv("COLUMNS")); err == nil && v > 0 {
+		if v > 1000 {
+			v = 1000
+		}
 		cols = v
 	}
 	if v, err := strconv.Atoi(os.Getenv("LINES")); err == nil && v > 0 {
+		if v > 1000 {
+			v = 1000
+		}
 		rows = v
 	}
 	return cols, rows

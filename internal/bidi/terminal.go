@@ -22,7 +22,7 @@ func RenderTerminalMarkdown(md string, opts Options) string {
 		opts.Width = 90
 	}
 	if opts.DisableBiDi {
-		return strings.ReplaceAll(md, "\r\n", "\n")
+		return stripBlockedOSCs(strings.ReplaceAll(md, "\r\n", "\n"))
 	}
 	// Double-reversal / double-shaping guard (e.g. piping bayan | bayan).
 	if IsAlreadyTerminalShaped(md) {
@@ -342,9 +342,13 @@ func renderTerminalTable(rows []string, opts Options) []string {
 		return nil
 	}
 
-	// Render each cell individually without right-padding.
+	// Render each cell individually without overflowing opts.Width.
+	cellW := max(4, (opts.Width-colCount-1)/colCount)
+	if opts.Width <= 0 {
+		cellW = 16
+	}
 	cellOpts := Options{
-		Width:       max(16, opts.Width/colCount),
+		Width:       cellW,
 		Color:       opts.Color,
 		RightAlign:  false,
 		DisableBiDi: opts.DisableBiDi,
@@ -534,4 +538,37 @@ func isTreeLine(line string) bool {
 
 func hasProgressBar(line string) bool {
 	return isolateProgressTokens(line) != line
+}
+
+func stripBlockedOSCs(s string) string {
+	var b strings.Builder
+	b.Grow(len(s))
+	for i := 0; i < len(s); {
+		if s[i] == 0x1B && i+1 < len(s) && s[i+1] == ']' {
+			end := -1
+			stLen := 0
+			for j := i + 2; j < len(s); j++ {
+				if s[j] == 0x07 {
+					end = j
+					stLen = 1
+					break
+				}
+				if s[j] == 0x1B && j+1 < len(s) && s[j+1] == '\\' {
+					end = j
+					stLen = 2
+					break
+				}
+			}
+			if end != -1 {
+				seq := []byte(s[i : end+stLen])
+				if isBlockedOSC(seq) {
+					i = end + stLen
+					continue
+				}
+			}
+		}
+		b.WriteByte(s[i])
+		i++
+	}
+	return b.String()
 }

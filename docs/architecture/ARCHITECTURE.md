@@ -22,10 +22,10 @@ pkg/bidi/                   Public zero-dep UAX #9 + UCD 2-stage tables + barrie
 pkg/shaper/                 Public zero-dep logical shaper (Forms-A/B, ZWNJ, Tashkeel, width)
 pkg/vt/                     Public zero-alloc VT500 FSM (DEC 2026, OSC 133, OSC 8, 1049)
 internal/pipeline/          6-stage engine, StyledRune, sync.Pool, logical ring, PGO benches
-internal/pty/               Backend interface, ConPTY (Windows), creack/pty (Unix), BAYAN_ACTIVE
-internal/a11y/              SPI_GETSCREENREADER + Narrator.exe + NO_COLOR / HighContrast
+internal/pty/               Backend interface, ConPTY (Windows), stdlib ioctl (Unix), BAYAN_ACTIVE
+internal/a11y/              SPI_GETSCREENREADER + Narrator.exe/NVDA/JAWS + NO_COLOR / HighContrast
 internal/security/          U+E0000 scrubber, RLO/LRO guard, Zalgo cap
-internal/doctor/            10-point diagnostics (--json, --lang=ar|en, DECRPM probe)
-internal/shell/             `bayan init pwsh|bash|zsh` generators
-testdata/                   ucd/ (BidiTest.txt, BidiCharacterTest.txt), torture_100.json, golden_vt/
+internal/doctor/            10-point diagnostics (--json, --lang=ar|en, DECRPM probe) + font repair
+cmd/bayan/init.go           `bayan init pwsh|bash|zsh` generators
+test/vtharness/             2D VT emulator grid oracle & golden snapshots
 ```

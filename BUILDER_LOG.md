@@ -77,3 +77,15 @@ This log records every milestone (M0–M7) completed in `C:\dev\bayan-builder`, 
   - `internal/a11y/detect_windows.go`: Added `nil` guard, `nvda.exe` and `jfw.exe` detection alongside `Narrator.exe`.
   - `internal/termcap/detect.go`: Fixed `cliMode="force"`/`"off"` precedence over `BAYAN_ACCESSIBLE`, prioritized explicit terminal env vars (`WT_SESSION`, `KITTY_WINDOW_ID`, `TERM_PROGRAM`, etc.) over inherited `VTE_VERSION`/`KONSOLE_VERSION`.
 - **Verification:** `CGO_ENABLED=1 go test -race -count=1 -p 1 ./internal/bidi ./internal/sanitize ./internal/a11y ./internal/termcap` — all 4 packages passed.
+
+---
+## Milestone M6 — AGY, TUI, Terminal Renderer, Term & Governance Docs
+- **Timestamp:** 2026-12-14T19:43:30+02:00
+- **Branch:** `fix/v1-hardening`
+- **TDD:** Added failing tests in `internal/agy/m6_hardening_test.go`, `internal/term/m6_hardening_test.go`, `internal/bidi/m6_hardening_test.go`, and fixed vacuous `internal/agy/qa_adversarial_test.go`. Confirmed failure, then fixed:
+  - `internal/agy/discovery.go` & `qa_adversarial_test.go`: Prioritized `HasLock` for `activeID` selection; fixed `qa_adversarial_test.go` to use `conversationId`/`display` + real transcript files.
+  - `internal/tui/app.go`: Sanitized `tc.Name`, `statusMsg`, and `agyDir` before stdout; guarded `KeyResize` `<= 0`; re-clamped `pickerIdx` on `reloadData()`; made `padOrClipRunes` ANSI CSI-aware.
+  - `internal/bidi/terminal.go`: Stripped blocked OSC sequences under `DisableBiDi` (`stripBlockedOSCs`) and bounded `renderTable` cell width to prevent overflow on narrow terminals.
+  - `internal/term/osc52.go` & `console_other.go`: Lowered `MaxOSC52RawBytes` to `74991` (wire length `99,997 <= 100,000`); clamped `COLUMNS`/`LINES` to `1..1000`.
+  - `docs/architecture/ARCHITECTURE.md` & `SECURITY.md`: Updated package map (`stdlib ioctl`, `cmd/bayan/init.go`, `test/vtharness/`) and supported versions (`1.0.x`, `0.4.x`).
+- **Verification:** `CGO_ENABLED=1 go test -race -count=1 -p 1 ./internal/agy ./internal/tui ./internal/bidi ./internal/term` — all 4 packages passed.

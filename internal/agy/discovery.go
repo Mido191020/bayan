@@ -146,7 +146,13 @@ func DiscoverSessions(agyDir string, limit int) ([]SessionSummary, string, error
 	}
 
 	activeID := ""
-	if len(sessions) > 0 {
+	for _, s := range sessions {
+		if s.HasLock {
+			activeID = s.ID
+			break
+		}
+	}
+	if activeID == "" && len(sessions) > 0 {
 		activeID = sessions[0].ID
 	}
 	return sessions, activeID, nil
