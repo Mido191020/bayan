@@ -217,6 +217,10 @@ func resolveLevelsCore(runes []rune, origClasses []BidiClass, baseDir Direction)
 
 		case ClassB:
 			levels[i] = paraLevel
+			stack = stack[:1]
+			overflowIsolateCount = 0
+			overflowEmbeddingCount = 0
+			validIsolateCount = 0
 
 		case ClassBN:
 			levels[i] = top.level

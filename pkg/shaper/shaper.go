@@ -119,6 +119,8 @@ func ShapeLogical(runes []rune) []ShapedGlyph {
 			forms := arabicForms[r-0x0600]
 			if forms[formIdx] != 0 {
 				shaped = forms[formIdx]
+			} else if formIdx == 3 && forms[1] != 0 {
+				shaped = forms[1]
 			} else if forms[0] != 0 {
 				shaped = forms[0]
 			}
