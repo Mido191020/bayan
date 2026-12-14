@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -212,9 +213,13 @@ func runWithIOOptions(
 		_ = syscall.CloseHandle(hOutRead)
 		return 1, jobErr
 	}
-	defer func() {
-		_ = closeJobObject(hJob)
-	}()
+	var jobClosed atomic.Bool
+	closeJobOnce := func() {
+		if jobClosed.CompareAndSwap(false, true) {
+			_ = closeJobObject(hJob)
+		}
+	}
+	defer closeJobOnce()
 
 	var siEx startupInfoEx
 	siEx.StartupInfo.Cb = uint32(unsafe.Sizeof(siEx))
@@ -324,9 +329,14 @@ func runWithIOOptions(
 		}
 	}()
 
+	var auxWG sync.WaitGroup
 	stopCh := make(chan struct{})
 	if useHostConsole && stdin != nil {
-		go forwardHostStdin(stopCh, inFile, filter, agyDir)
+		auxWG.Add(1)
+		go func() {
+			defer auxWG.Done()
+			forwardHostStdin(stopCh, inFile, filter, agyDir, &auxWG)
+		}()
 	} else if stdin != nil {
 		go func() {
 			if f, ok := stdin.(*os.File); ok {
@@ -340,7 +350,11 @@ func runWithIOOptions(
 	}
 
 	if useHostConsole {
-		go watchTerminalResize(stopCh, hPC, filter, cols, rows)
+		auxWG.Add(1)
+		go func() {
+			defer auxWG.Done()
+			watchTerminalResize(stopCh, hPC, filter, cols, rows)
+		}()
 	}
 
 	// Wait for child process exit or caller context cancellation.
@@ -362,6 +376,18 @@ func runWithIOOptions(
 
 	close(stopCh)
 	_ = inFile.Close()
+	// Terminate any surviving grandchild processes in the Job Object before
+	// waiting on ClosePseudoConsole / outDone so inherited pipe handles cannot hang teardown.
+	closeJobOnce()
+	auxDone := make(chan struct{})
+	go func() {
+		auxWG.Wait()
+		close(auxDone)
+	}()
+	select {
+	case <-auxDone:
+	case <-time.After(1 * time.Second):
+	}
 	// Call ClosePseudoConsole on a separate goroutine from the outR drainer so
 	// pre-Win11 24H2 builds cannot deadlock while flushing the output pipe.
 	closeDone := make(chan struct{})
@@ -424,7 +450,7 @@ func setupHostConsoleModes() func() {
 	}
 }
 
-func forwardHostStdin(stopCh <-chan struct{}, dst *os.File, filter *bidi.StreamFilter, agyDir string) {
+func forwardHostStdin(stopCh <-chan struct{}, dst *os.File, filter *bidi.StreamFilter, agyDir string, auxWG *sync.WaitGroup) {
 	hIn, _, _ := procGetStdHandle.Call(stdInputHandle)
 	var mode uint32
 	isConsole := hIn != 0 && hIn != uintptr(syscall.InvalidHandle) && func() bool {
@@ -459,7 +485,9 @@ func forwardHostStdin(stopCh <-chan struct{}, dst *os.File, filter *bidi.StreamF
 			chunk := buf[:n]
 			if containsCtrlY(chunk) {
 				if copyInFlight.CompareAndSwap(false, true) {
+					auxWG.Add(1)
 					go func() {
+						defer auxWG.Done()
 						defer copyInFlight.Store(false)
 						copyLatestAssistantToClipboard(agyDir, filter)
 					}()
@@ -603,6 +631,9 @@ func watchTerminalResize(stopCh <-chan struct{}, hPC uintptr, filter *bidi.Strea
 			return
 		case <-ticker.C:
 			nc, nr := term.TerminalSize()
+			if nc <= 0 || nr <= 0 {
+				continue
+			}
 			if nc != cols || nr != rows {
 				cols, rows = nc, nr
 				_, _, _ = procResizePseudoConsole.Call(hPC, packCoord(cols, rows))

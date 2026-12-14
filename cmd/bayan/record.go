@@ -2,17 +2,61 @@ package main
 
 import (
 	"fmt"
+	"io"
+	"os"
 	"strings"
 )
 
+const maxRedactCaptureBytes = 1 << 20 // 1 MiB
+
+func runRecord(args []string) {
+	var raw []byte
+	var err error
+	if len(args) == 0 || args[0] == "-" {
+		raw, err = io.ReadAll(io.LimitReader(os.Stdin, maxRedactCaptureBytes))
+	} else {
+		raw, err = os.ReadFile(args[0])
+	}
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "record: %v\n", err)
+		os.Exit(1)
+	}
+	fmt.Print(RedactCapture(raw))
+}
+
 // RedactCapture formats raw ANSI/UTF-8 bytes as an anonymized hex+escape
-// diagnostic trace for bug reports, redacting printable ASCII words.
+// diagnostic trace for bug reports, preserving VT CSI/OSC structure while
+// redacting printable prose.
 func RedactCapture(raw []byte) string {
+	if len(raw) > maxRedactCaptureBytes {
+		raw = raw[:maxRedactCaptureBytes]
+	}
 	var b strings.Builder
-	for _, c := range raw {
+	b.Grow(len(raw))
+	for i := 0; i < len(raw); i++ {
+		c := raw[i]
 		switch {
 		case c == 0x1b:
 			b.WriteString("<ESC>")
+			if i+1 < len(raw) && raw[i+1] == '[' {
+				// Preserve CSI parameter/intermediate/final bytes (0x20..0x7E)
+				i++
+				b.WriteByte('[')
+				for i+1 < len(raw) {
+					next := raw[i+1]
+					if next >= 0x40 && next <= 0x7E {
+						i++
+						b.WriteByte(next)
+						break
+					}
+					if next >= 0x20 && next <= 0x3F {
+						i++
+						b.WriteByte(next)
+						continue
+					}
+					break
+				}
+			}
 		case c == '\n':
 			b.WriteString("<LF>\n")
 		case c == '\r':

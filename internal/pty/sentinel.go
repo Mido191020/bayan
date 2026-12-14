@@ -2,6 +2,7 @@ package pty
 
 import (
 	"os"
+	"runtime"
 	"strings"
 )
 
@@ -16,9 +17,14 @@ func WithActiveSentinel(env []string) []string {
 	prefix := ActiveEnvSentinel + "="
 	out := make([]string, 0, len(env)+1)
 	for _, e := range env {
-		if !strings.HasPrefix(e, prefix) {
-			out = append(out, e)
+		if runtime.GOOS == "windows" {
+			if len(e) >= len(prefix) && strings.EqualFold(e[:len(prefix)], prefix) {
+				continue
+			}
+		} else if strings.HasPrefix(e, prefix) {
+			continue
 		}
+		out = append(out, e)
 	}
 	out = append(out, prefix+"1")
 	return out

@@ -54,6 +54,9 @@ func main() {
 		case "init":
 			runInit(os.Args[2:])
 			return
+		case "record":
+			runRecord(os.Args[2:])
+			return
 		case "doctor":
 			runDoctor(os.Args[2:])
 			return
@@ -78,7 +81,8 @@ func main() {
 
 func hasWatchOnlyFlag(args []string) bool {
 	for _, a := range args {
-		if a == "-c" || a == "--conversation" || strings.HasPrefix(a, "-c=") || strings.HasPrefix(a, "--conversation=") {
+		if a == "-c" || a == "--conversation" || a == "--agy-dir" ||
+			strings.HasPrefix(a, "-c=") || strings.HasPrefix(a, "--conversation=") || strings.HasPrefix(a, "--agy-dir=") {
 			return true
 		}
 	}
@@ -101,6 +105,7 @@ Usage:
   bayan render [flags] [file|-]    Render a Markdown/text file or stdin with BiDi
   bayan demo [--width N]           Run the 6 mixed Arabic/SQL/Windows-path test cases
   bayan init pwsh                  Print PowerShell $PROFILE setup snippet
+  bayan record [file|-]            Redact raw terminal capture for bug reports
   bayan doctor                     Diagnose Windows Terminal font, codepage, and ConPTY setup
   bayan --version                  Print version and exit
 
@@ -109,7 +114,7 @@ In-Place ConPTY Hotkeys (bayan agy / bayan run):
 
 BiDi Mode & Accessibility Flags (agy, run, render, last, watch):
   --bidi-mode <auto|force|off>     Override BiDi mode (CLI > BAYAN_BIDI_MODE > passive auto)
-  --accessible                     Raw logical passthrough for screen readers (NVDA / Narrator)
+  --accessible, --a11y             Raw logical passthrough for screen readers (NVDA / Narrator)
 
 Watch Flags:
   -c, --conversation <id>          Watch a specific AGY conversation ID
@@ -134,12 +139,19 @@ func extractBidiFlags(args []string) (bidiMode string, accessible bool, rest []s
 			break
 		}
 		switch {
-		case a == "--accessible":
+		case a == "--accessible" || a == "--a11y":
 			accessible = true
 		case strings.HasPrefix(a, "--accessible="):
 			val := strings.TrimPrefix(a, "--accessible=")
 			accessible = val == "" || val == "1" || strings.EqualFold(val, "true")
-		case a == "--bidi-mode" && i+1 < len(args):
+		case strings.HasPrefix(a, "--a11y="):
+			val := strings.TrimPrefix(a, "--a11y=")
+			accessible = val == "" || val == "1" || strings.EqualFold(val, "true")
+		case a == "--bidi-mode":
+			if i+1 >= len(args) {
+				fmt.Fprintln(os.Stderr, "bayan: --bidi-mode requires a value (auto, force, or off)")
+				os.Exit(2)
+			}
 			i++
 			bidiMode = args[i]
 		case strings.HasPrefix(a, "--bidi-mode="):
@@ -171,18 +183,20 @@ func runAGY(args []string) {
 	res := resolveBidiOrExit(bidiMode, accessible)
 
 	alreadyActive := pty.IsActiveSentinel()
-	_ = pty.WithActiveSentinel(os.Environ())
 	_ = os.Setenv(pty.ActiveEnvSentinel, "1")
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer cancel()
 
 	cmdArgs := append([]string{"agy"}, agyArgs...)
 	code, err := pty.RunWrappedWithOptions(ctx, cmdArgs, resolveAGYDir(""), pty.RunOptions{
 		BidiTransform: res.Transform && !alreadyActive,
 	})
+	cancel()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error running wrapped agy: %v\n", err)
-		os.Exit(1)
+		if code == 0 {
+			code = 1
+		}
+		os.Exit(code)
 	}
 	os.Exit(code)
 }
@@ -207,17 +221,19 @@ func runWrappedCmd(args []string) {
 		os.Exit(1)
 	}
 	alreadyActive := pty.IsActiveSentinel()
-	_ = pty.WithActiveSentinel(os.Environ())
 	_ = os.Setenv(pty.ActiveEnvSentinel, "1")
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer cancel()
 
 	code, err := pty.RunWrappedWithOptions(ctx, cmdArgs, resolveAGYDir(agyDir), pty.RunOptions{
 		BidiTransform: res.Transform && !alreadyActive,
 	})
+	cancel()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error running %q: %v\n", cmdArgs[0], err)
-		os.Exit(1)
+		if code == 0 {
+			code = 1
+		}
+		os.Exit(code)
 	}
 	os.Exit(code)
 }
@@ -445,7 +461,11 @@ func runRender(args []string) {
 	}
 
 	text := strings.TrimPrefix(string(rawBytes), "\uFEFF")
+	text = strings.ReplaceAll(text, "\r\n", "\n")
 	if target == "-" {
+		if text == "" {
+			return
+		}
 		lines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
 		for _, line := range lines {
 			fmt.Println(bidi.RenderTerminalMarkdown(line, opts))

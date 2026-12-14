@@ -39,3 +39,15 @@ This log records every milestone (M0–M7) completed in `C:\dev\bayan-builder`, 
   - `internal/doctor/font.go` & `doctor.go`: Fixed `AnalyzeFont` partial Forms-B reporting without shadowing `FONT_MISSING_LAM_ALEF`; prioritized exact font filename matches in `findFontFile`.
   - `cmd/bayan/doctor.go`: Refactored `runDoctorWithIO(args, stdout, stderr) int` with `flag.ContinueOnError`, `--lang`, `--json`, unified exit code, and post-`--fix` re-verification.
 - **Verification:** `CGO_ENABLED=1 go test -race -count=1 -p 1 ./internal/doctor ./cmd/bayan` — both packages passed.
+
+---
+## Milestone M3 — ConPTY Concurrency, Loader Security & CLI Hardening
+- **Timestamp:** 2026-12-14T19:33:00+02:00
+- **Branch:** `fix/v1-hardening`
+- **TDD:** Added failing tests in `internal/pty/sentinel_test.go` (Windows case-insensitive `bayan_active=0` replacement) and `cmd/bayan/ux_test.go` (`RedactCapture` CSI preservation, `InitScript(" PowerShell ")` `@args` splatting, `--a11y` alias), confirmed failure, then fixed:
+  - `internal/pty/conpty_windows.go`: Tracked `forwardHostStdin`, `watchTerminalResize`, and `Ctrl+Y` clipboard goroutines with `sync.WaitGroup`; terminated `hJob` before `ClosePseudoConsole`/`<-outDone`; guarded `nc <= 0 || nr <= 0`.
+  - `internal/pty/conpty_loader_windows.go`: Resolved `filepath.EvalSymlinks`, validated `IMAGE_FILE_DLL` (`0x2000`), and loaded with `LoadLibraryExW(LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32)`.
+  - `internal/pty/sentinel.go`: Case-insensitive `BAYAN_ACTIVE=` matching on Windows.
+  - `internal/pty/conpty_other.go` & `pty_unix.go`: Wired `RunOptions`/`WithActiveSentinel`/`errors.As`/`ctx.Err()`; switched `SetWinsize` from `f.Fd()` to `f.SyscallConn()`, rejected `0x0`, and guarded `WatchSIGWINCH`.
+  - `cmd/bayan/main.go`, `init.go`, `record.go`: Wired `bayan record`, added `--a11y` alias, removed dead `WithActiveSentinel` call, called `cancel()` before `os.Exit`, preserved child exit codes, handled empty stdin/`\r\n`, used `@args` splatting, preserved CSI structure in `RedactCapture` with 1 MiB cap.
+- **Verification:** `CGO_ENABLED=1 go test -race -count=1 -p 1 ./internal/pty ./cmd/bayan` — both packages passed.

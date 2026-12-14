@@ -1,12 +1,16 @@
 package main
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 // InitScript returns the shell integration snippet for pwsh, bash, or zsh.
 func InitScript(shell string) (string, error) {
-	switch shell {
+	norm := strings.ToLower(strings.TrimSpace(shell))
+	switch norm {
 	case "pwsh", "powershell":
-		return "# BAYAN PowerShell integration\n$env:BAYAN_SHELL = 'pwsh'\nfunction bayan-wrap { bayan -- $args }\n", nil
+		return fmt.Sprintf("# BAYAN PowerShell integration\n$env:BAYAN_SHELL = '%s'\nfunction bayan-wrap { bayan -- @args }\n", norm), nil
 	case "bash":
 		return "# BAYAN Bash integration\nexport BAYAN_SHELL=bash\n", nil
 	case "zsh":

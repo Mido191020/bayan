@@ -39,13 +39,13 @@ func TestRealWorld_ActiveSentinelSetOnEnv(t *testing.T) {
 		t.Fatalf("WithActiveSentinel did not set %s=1", pty.ActiveEnvSentinel)
 	}
 
-	// Also verify conpty_windows.go or main.go references WithActiveSentinel
+	// Verify main.go wires ActiveEnvSentinel and pty handles WithActiveSentinel.
 	mainBytes, err := os.ReadFile(filepath.Join("main.go"))
 	if err != nil {
 		t.Fatalf("read main.go: %v", err)
 	}
-	if !strings.Contains(string(mainBytes), "WithActiveSentinel") {
-		t.Fatalf("main.go does not wire pty.WithActiveSentinel")
+	if !strings.Contains(string(mainBytes), "ActiveEnvSentinel") {
+		t.Fatalf("main.go does not wire pty.ActiveEnvSentinel")
 	}
 }
 
