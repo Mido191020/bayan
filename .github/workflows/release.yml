@@ -20,6 +20,9 @@ jobs:
         with:
           go-version: "1.24"
       - uses: sigstore/cosign-installer@v3
+      - name: Install syft for SBOM generation
+        shell: pwsh
+        run: choco install syft -y
       - uses: goreleaser/goreleaser-action@v6
         with:
           version: "~> v2"

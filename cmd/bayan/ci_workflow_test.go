@@ -9,11 +9,20 @@ import (
 
 func repoRoot(t *testing.T) string {
 	t.Helper()
-	wd, err := os.Getwd()
+	dir, err := os.Getwd()
 	if err != nil {
 		t.Fatalf("getwd: %v", err)
 	}
-	return filepath.Clean(filepath.Join(wd, "..", ".."))
+	for {
+		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
+			return dir
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			t.Fatalf("could not locate go.mod from %s", dir)
+		}
+		dir = parent
+	}
 }
 
 func TestCICDWorkflowsAndInstallerInvariants(t *testing.T) {
@@ -29,8 +38,11 @@ func TestCICDWorkflowsAndInstallerInvariants(t *testing.T) {
 		"ubuntu-latest",
 		"macos-latest",
 		`CGO_ENABLED: "1"`,
+		"permissions:",
 		"gofmt -l .",
 		"go vet ./...",
+		"go build",
+		"go test -race",
 		"test/vtharness",
 		"install.ps1",
 		"scripts/manual_matrix_check.ps1",
@@ -55,6 +67,7 @@ func TestCICDWorkflowsAndInstallerInvariants(t *testing.T) {
 		"attestations: write",
 		"dist/checksums.txt",
 		"bayan_smoke.exe",
+		"syft",
 	} {
 		if !strings.Contains(rel, want) {
 			t.Errorf("release.yml missing %q", want)
@@ -76,5 +89,33 @@ func TestCICDWorkflowsAndInstallerInvariants(t *testing.T) {
 		if !strings.Contains(inst, want) {
 			t.Errorf("install.ps1 missing %q", want)
 		}
+	}
+
+	manifestBytes, err := os.ReadFile(filepath.Join(root, "cmd", "bayan", "bayan.exe.manifest"))
+	if err != nil {
+		t.Fatalf("read bayan.exe.manifest: %v", err)
+	}
+	manifest := string(manifestBytes)
+	for _, want := range []string{
+		"{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}",
+		`level="asInvoker"`,
+		"activeCodePage",
+		"longPathAware",
+	} {
+		if !strings.Contains(manifest, want) {
+			t.Errorf("bayan.exe.manifest missing %q", want)
+		}
+	}
+
+	ps1Bytes, err := os.ReadFile(filepath.Join(root, "scripts", "manual_matrix_check.ps1"))
+	if err != nil {
+		t.Fatalf("read manual_matrix_check.ps1: %v", err)
+	}
+	ps1 := string(ps1Bytes)
+	if strings.Contains(ps1, "??") {
+		t.Errorf("manual_matrix_check.ps1 must not use PS7-only ?? operator")
+	}
+	if strings.Contains(ps1, `C:\Users\Mido`) {
+		t.Errorf("manual_matrix_check.ps1 must not contain personal C:\\Users\\Mido path")
 	}
 }
