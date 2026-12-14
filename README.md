@@ -46,11 +46,16 @@ Modern terminal emulators—especially Windows Terminal's `AtlasEngine`—lay ou
 
 ---
 
-## Demo
+## Demo (Real Windows Terminal Output)
 
-![bayan before and after Arabic RTL rendering in Windows Terminal](./docs/demo-before-after.svg)
+### Before vs. After in Windows Terminal
+![bayan before and after Arabic RTL rendering in Windows Terminal](./docs/assets/before-after.png)
 
-> *Run `bayan demo` locally to see all 6 mixed Arabic/SQL/Windows-path test cases rendered live in your terminal.*
+### Real-World Showcase: Tashkeel, Paths, JSON, `git commit`, Lam-Alef & Live Colored Streaming
+![bayan real-world Arabic showcase with tashkeel, Windows paths, JSON, git commit, and live streaming](./docs/assets/showcase.png)
+
+> *Want to verify in 10 seconds? Run `bayan doctor --fix` to configure your Arabic fallback font safely (with automatic `.bayan.bak` backup), then run `bayan demo`.*
+> *See [docs/QUICKSTART.md](./docs/QUICKSTART.md) for the 60-second setup guide for Windows Terminal & VS Code.*
 
 ---
 
@@ -62,6 +67,9 @@ Modern terminal emulators—especially Windows Terminal's `AtlasEngine`—lay ou
 - **Live Split-Pane TUI (`bayan` / `bayan watch`):** Flicker-free alternate-screen viewer for Antigravity (`agy`) transcripts with session switching, live auto-follow, and instant `RAW` vs. `BiDi` toggling.
 - **PowerShell Pipeline & Scrollback Tools (`bayan render`, `bayan last`, `bayan demo`):** Pipe any command output through `bayan`, render Markdown files, or print recent turns cleanly into PowerShell scrollback.
 - **Lossless Logical Clipboard:** Press **`Ctrl+Y`** inside `bayan agy` (or **`c`** / **`1`–`9`** in `bayan watch`, or **`bayan last --copy`**) to copy untouched logical Unicode Markdown or fenced code blocks straight to the Windows Clipboard (`CF_UNICODETEXT`).
+- **Safe Opt-In Font Repair (`bayan doctor --fix`):** Inspects both **Windows Terminal** (`settings.json`) and **VS Code** (`terminal.integrated.fontFamily`), proposes a non-destructive fallback (`"Cascadia Mono, Courier New"`), asks explicit `[y/N]` confirmation, preserves JSONC comments, and writes a `.bayan.bak` backup first.
+- **Security & Accessibility Guards (v1.0):** Blocks CVE-2021-42574 Trojan Source overrides/isolates, strips Unicode Tag smuggling (`U+E0000–U+E007F`), caps Zalgo combining marks (max 4), blocks OSC `10/11/12;?` color-query leaks, enforces a 1 MiB unfinished-line ceiling, and auto-yields logical Arabic to screen readers (`--a11y`, Narrator, `NO_COLOR`).
+- **PGO-Optimized Performance:** `0 allocs/op` on pure-ASCII streams and `~18.8 µs` per 80-column Arabic line with Profile-Guided Optimization (`default.pgo`).
 
 ---
 
@@ -161,7 +169,9 @@ bayan --version             # Print version
 ### 4. Diagnostics, `--bidi-mode`, Accessibility & Recommended Fonts
 
 ```powershell
-bayan doctor                              # Check WT settings.json, font cmap, codepage, ConPTY & [A]/[B] calibration
+bayan doctor                              # 10-point diagnostic + WT settings, font cmap, codepage & ConPTY check
+bayan doctor --fix                        # Opt-in safe font repair for Windows Terminal & VS Code (creates .bayan.bak)
+bayan doctor --fix --yes                  # Non-interactive font repair
 bayan run --bidi-mode=auto|force|off cmd  # Override passive terminal detection (CLI > BAYAN_BIDI_MODE > auto)
 bayan run --accessible cmd                # Raw logical passthrough for screen readers (NVDA / Narrator / BAYAN_ACCESSIBLE=1)
 ```
@@ -174,7 +184,7 @@ bayan run --accessible cmd                # Raw logical passthrough for screen r
 
 `bayan` implements an **Explicit Split-Guarantee Architecture (Option E)**—drawing a clear boundary between surfaces it owns completely, streams it filters fail-safely, and problems owned by the terminal emulator or shell:
 
-| Surface / Capability | Guarantee Tier | Exact Behavior in `bayan` (`v0.4.0`) | Technical Boundary / Upstream Owner |
+| Surface / Capability | Guarantee Tier | Exact Behavior in `bayan` (`v1.0.0`) | Technical Boundary / Upstream Owner |
 | :--- | :--- | :--- | :--- |
 | **`bayan render` / `last` / pipes** | **Full Guarantee** | Logical-wrap-before-reorder (`Analyze -> Shape -> Wrap -> Reorder`), token-level BiDi with paired bracket mirroring (`uax9.go` conformance module included), Arabic/Persian/Urdu Forms-A/B + `Lam-Alef` + `ZWNJ` + Hebrew pure BiDi, and SGR/OSC 8 preservation. | `bayan` owns the full logical buffer and target column width. |
 | **`bayan run` / `bayan agy` (Main-Buffer Prose)** | **Scoped Guarantee** | 3-mode VT500 `StreamFilter` shapes append-only prose, isolates tables/`git diff`/trees/progress bars, flushes `DSR`/`DA` queries immediately, and caps lines at `64 KiB` (SWAR `0`-alloc ASCII fast path). | Applies to line-oriented main-buffer output, not 2D cursor-addressed grids. |
