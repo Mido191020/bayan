@@ -264,7 +264,30 @@ func TestOversizedOSC52Stripped(t *testing.T) {
 		}
 	}
 
-	// 2. LayoutLines >MaxLineBytes must still strip OSC 52 and non-SGR CSI while keeping SGR/text.
+	// 2. Aborted OSC 52 with stray ESC before BEL (\x1b]52;c;SGVsbG8=\x1b\x07) must not leak.
+	{
+		var out bytes.Buffer
+		f := NewStreamFilter(80, &out)
+		in := "before\x1b]52;c;SGVsbG8=\x1b\x07after\n"
+		if _, err := f.Write([]byte(in)); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.FlushPartial(true); err != nil {
+			t.Fatal(err)
+		}
+		got := out.String()
+		if strings.Contains(got, "\x1b]52;") || strings.Contains(got, "SGVsbG8=") {
+			t.Fatalf("StreamFilter leaked ESC-aborted OSC 52: %q", got)
+		}
+	}
+
+	// 3. TransformANSILine must strip OSC 52 even on ASCII-only lines (early non-RTL return).
+	asciiGot := TransformANSILine("├── main.go\x1b]52;c;SGVsbG8=\x07", 80)
+	if strings.Contains(asciiGot, "\x1b]52;") || strings.Contains(asciiGot, "SGVsbG8=") {
+		t.Fatalf("TransformANSILine leaked OSC 52 on ASCII-only line: %q", asciiGot)
+	}
+
+	// 4. LayoutLines >MaxLineBytes must still strip OSC 52 and non-SGR CSI while keeping SGR/text.
 	huge := strings.Repeat("x", MaxLineBytes+128) + "\x1b[31mred\x1b[0m\x1b]52;c;" + payload + "\x07\x1b[2Jtail"
 	lines := LayoutLines(huge, "ltr", 80, Options{Color: true})
 	joined := strings.Join(lines, "\n")

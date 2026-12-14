@@ -39,8 +39,9 @@ func (f *StreamFilter) stepByte(b byte, now time.Time) error {
 			f.vtState = vtGround
 			return f.dispatchSeq(now)
 		}
-		// Aborted OSC before new ESC sequence: flush OSC prefix without trailing 0x1B.
-		if f.oscDiscard {
+		// Aborted OSC before new ESC sequence: flush OSC prefix without trailing 0x1B,
+		// unless it is an untrusted OSC 52 clipboard-write sequence.
+		if f.oscDiscard || bytes.HasPrefix(f.seqBuf, []byte("\x1b]52;")) {
 			f.oscDiscard = false
 		} else if len(f.seqBuf) > 1 {
 			f.routeRaw(f.seqBuf[:len(f.seqBuf)-1], false)

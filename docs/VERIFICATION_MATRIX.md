@@ -55,7 +55,7 @@ This document tracks what `bayan` verifies automatically in CI, what is manually
 | :--- | :--- | :--- |
 | **`windows-latest` (CI)** | **Runtime-Verified** | `internal/pty` (`CreatePseudoConsole` + `KILL_ON_JOB_CLOSE` Job Objects), `internal/term` (`console_windows.go` / `CF_UNICODETEXT`), `internal/doctor` (`runtime_windows.go`), plus all pure-Go suites (`internal/bidi`, `internal/agy`, `internal/sanitize`, `internal/termcap`, `internal/tui`, `test/vtharness`). |
 | **`ubuntu-latest` / `macos-latest` (CI)** | **Runtime-Verified (Pure-Go + Stubs)** | Pure-Go packages (`internal/bidi`, `internal/agy`, `internal/sanitize`, `internal/termcap`, `internal/tui`, `test/vtharness`), `-race` + fuzz smoke tests on Linux, and non-Windows stub unit tests (`internal/pty/conpty_other_test.go`, `internal/term/console_other_test.go`). **Does NOT execute Windows `ConPTY` or Win32 APIs.** |
-| **`windows/arm64`, `windows/386`, `linux/arm64`, `darwin/amd64`** | **Build-Only (Cross-Compile)** | `CGO_ENABLED=0` compilation verified via release/build targets; not runtime-executed in CI (`macos-latest` runs on Apple Silicon `darwin/arm64`). |
+| **`windows/arm64`, `linux/arm64`, `darwin/amd64`** | **Build-Only (Cross-Compile)** | `CGO_ENABLED=0` compilation verified via release/build targets; not runtime-executed in CI (`macos-latest` runs on Apple Silicon `darwin/arm64`). |
 
 ---
 

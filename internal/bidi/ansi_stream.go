@@ -20,10 +20,38 @@ type ansiLineToken struct {
 	level  int
 }
 
+func stripOSC52(raw string) string {
+	if !strings.Contains(raw, "\x1b]52;") {
+		return raw
+	}
+	var sb strings.Builder
+	sb.Grow(len(raw))
+	i := 0
+	for i < len(raw) {
+		idx := strings.Index(raw[i:], "\x1b]52;")
+		if idx < 0 {
+			sb.WriteString(raw[i:])
+			break
+		}
+		sb.WriteString(raw[i : i+idx])
+		start := i + idx
+		termEnd := findOSCTermEnd(raw, start+2)
+		if termEnd < 0 {
+			break
+		}
+		i = termEnd
+	}
+	return sb.String()
+}
+
 // TransformANSILine applies Arabic contextual shaping and UAX #9 BiDi reordering
 // to a single horizontal terminal line (without trailing \r\n) while preserving
 // ANSI SGR colors, OSC 8 hyperlinks, and ConPTY CUF (\x1b[<N>C) spacing.
 func TransformANSILine(rawLine string, width int) string {
+	if rawLine == "" {
+		return ""
+	}
+	rawLine = stripOSC52(rawLine)
 	if rawLine == "" {
 		return ""
 	}
