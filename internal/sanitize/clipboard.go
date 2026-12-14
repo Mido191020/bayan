@@ -77,23 +77,32 @@ var presentationToLogical = map[rune]string{
 // ForClipboard sanitizes logical text for lossless clipboard export:
 //  1. Strips ANSI CSI, OSC, DCS, SOS/PM/APC, 2-byte ESC, and stray C0 controls.
 //  2. Optionally strips trailing synthetic right-alignment space padding.
+const maxClipboardBytes = 4 << 20 // 4 MiB safety cap
+
+// ForClipboard sanitizes raw terminal text for safe clipboard paste:
+//  1. Normalizes \r\n -> \n and strips bare \r (anti-pastejacking).
+//  2. Strips 7-bit ESC/CSI/OSC/DCS/ISO-2022 and 8-bit C1 sequences.
 //  3. Strips synthetic BiDi overrides/isolates (U+202A-202E, U+2066-2069) while
 //     preserving ZWNJ (U+200C) and ZWJ (U+200D).
 //  4. Reverse-normalizes any leaked Presentation Forms-A/B back to canonical
 //     U+0600-U+06FF logical Unicode (zero-leakage guarantee).
 func ForClipboard(s string, stripRightPad bool) string {
+	if len(s) > maxClipboardBytes {
+		s = s[:maxClipboardBytes]
+	}
+	s = strings.ReplaceAll(s, "\r\n", "\n")
+	s = strings.ReplaceAll(s, "\r", "")
 	s = stripANSI(s)
 	var b strings.Builder
 	b.Grow(len(s))
 
 	lines := strings.Split(s, "\n")
 	for i, line := range lines {
-		if stripRightPad {
-			line = strings.TrimRight(line, " ")
-		}
+		var lineBuf strings.Builder
+		lineBuf.Grow(len(line))
 		for _, r := range line {
-			// Drop stray C0/C1 controls and DEL except \t and \r.
-			if (r < 0x20 && r != '\t' && r != '\r') || r == 0x7F || (r >= 0x80 && r <= 0x9F) {
+			// Drop stray C0/C1 controls and DEL except \t.
+			if (r < 0x20 && r != '\t') || r == 0x7F || (r >= 0x80 && r <= 0x9F) {
 				continue
 			}
 			// Drop Unicode Tag characters (U+E0000..U+E007F).
@@ -107,14 +116,19 @@ func ForClipboard(s string, stripRightPad bool) string {
 			// Safety net: never leak Arabic Presentation Forms-A/B, except Quranic/currency ligatures.
 			if (r >= 0xFB50 && r <= 0xFDFF) || (r >= 0xFE70 && r <= 0xFEFF) {
 				if repl, ok := presentationToLogical[r]; ok {
-					b.WriteString(repl)
+					lineBuf.WriteString(repl)
 				} else if r == 0xFDFD || r == 0xFDFA || r == 0xFDFB || r == 0xFDFC || r == 0xFD3E || r == 0xFD3F {
-					b.WriteRune(r)
+					lineBuf.WriteRune(r)
 				}
 				continue
 			}
-			b.WriteRune(r)
+			lineBuf.WriteRune(r)
 		}
+		cleaned := lineBuf.String()
+		if stripRightPad {
+			cleaned = strings.TrimRight(cleaned, " ")
+		}
+		b.WriteString(cleaned)
 		if i+1 < len(lines) {
 			b.WriteByte('\n')
 		}
@@ -127,6 +141,21 @@ func stripANSI(s string) string {
 	b.Grow(len(s))
 	n := len(s)
 	for i := 0; i < n; {
+		// 8-bit C1 CSI (0x9B) or UTF-8 C1 CSI (\xC2\x9B)
+		if s[i] == 0x9B || (s[i] == 0xC2 && i+1 < n && s[i+1] == 0x9B) {
+			j := i + 1
+			if s[i] == 0xC2 {
+				j = i + 2
+			}
+			for j < n && s[j] != '\n' && !(s[j] >= 0x40 && s[j] <= 0x7E) {
+				j++
+			}
+			if j < n && s[j] != '\n' {
+				j++
+			}
+			i = j
+			continue
+		}
 		if s[i] == 0x1B {
 			if i+1 >= n {
 				break
@@ -134,17 +163,17 @@ func stripANSI(s string) string {
 			switch s[i+1] {
 			case '[': // CSI
 				j := i + 2
-				for j < n && !(s[j] >= 0x40 && s[j] <= 0x7E) {
+				for j < n && s[j] != '\n' && !(s[j] >= 0x40 && s[j] <= 0x7E) {
 					j++
 				}
-				if j < n {
+				if j < n && s[j] != '\n' {
 					j++
 				}
 				i = j
 				continue
 			case ']': // OSC terminated by BEL or ST
 				j := i + 2
-				for j < n {
+				for j < n && s[j] != '\n' {
 					if s[j] == 0x07 {
 						j++
 						break
@@ -164,6 +193,16 @@ func stripANSI(s string) string {
 						j += 2
 						break
 					}
+					j++
+				}
+				i = j
+				continue
+			case ' ', '#', '%', '(', ')', '*', '+', '-', '.', '/', '$': // ISO-2022 / nF intermediate escapes
+				j := i + 2
+				for j < n && s[j] >= 0x20 && s[j] <= 0x2F {
+					j++
+				}
+				if j < n && s[j] >= 0x30 && s[j] <= 0x7E {
 					j++
 				}
 				i = j

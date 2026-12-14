@@ -258,9 +258,10 @@ func (f *StreamFilter) flushPartialProseLocked() error {
 		f.buf = f.buf[:0]
 		return err
 	}
-	transformed := TransformStructuredLine(string(f.buf), 0)
+	transformed := TransformStructuredLine(string(f.buf), f.width)
 	_, err := io.WriteString(f.out, transformed)
 	f.buf = f.buf[:0]
+	f.lineHasGlyphs = false
 	return err
 }
 
@@ -319,7 +320,9 @@ func (f *StreamFilter) FlushPartial(force bool) error {
 			}
 		}
 		if len(f.seqBuf) > 0 {
-			if _, err := f.out.Write(f.seqBuf); err != nil {
+			if f.oscDiscard || isBlockedOSC(f.seqBuf) || bytes.HasPrefix(f.seqBuf, []byte("\x1b]")) {
+				f.oscDiscard = false
+			} else if _, err := f.out.Write(f.seqBuf); err != nil {
 				return err
 			}
 			f.seqBuf = f.seqBuf[:0]
@@ -332,7 +335,7 @@ func (f *StreamFilter) FlushPartial(force bool) error {
 		f.buf = append(f.buf, '\r')
 	}
 	if len(f.seqBuf) > 0 {
-		if f.oscDiscard || bytes.HasPrefix(f.seqBuf, []byte("\x1b]52;")) {
+		if f.oscDiscard || isBlockedOSC(f.seqBuf) || bytes.HasPrefix(f.seqBuf, []byte("\x1b]")) {
 			f.oscDiscard = false
 			f.seqBuf = f.seqBuf[:0]
 			f.vtState = vtGround

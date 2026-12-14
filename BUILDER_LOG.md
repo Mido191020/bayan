@@ -65,3 +65,15 @@ This log records every milestone (M0–M7) completed in `C:\dev\bayan-builder`, 
   - `internal/pipeline/` (`line.go`, `styled_rune.go`, `osc8.go`, `ring.go`, `ceiling.go`, `torture_test.go`): Accumulated SGR attributes instead of overwriting, validated/normalized SGR in `StyleTable.Intern` + nil guards, rejected `;`/C1 in `LinkTable.Intern` + `Reset()`, guarded zero-cap `LogicalRingBuffer` + `75KB` OSC 52 cap, bounded `ApplyLineCeiling` UTF-8 backtrack to 3 bytes, and preserved `StyleID`/`LinkID` + `t.Run` + `Expected`/Tag/SGR assertions in `TestTorture100`.
   - `test/vtharness/grid_oracle_test.go`: Verified `got.Lines[1][4..8]` logical Arabic in alt-screen, checked `json.MarshalIndent` error, and added `sgr_colors_preserved_on_rtl_and_ltr_cells`.
 - **Verification:** `CGO_ENABLED=1 go test -race -count=1 -p 1 ./pkg/... ./internal/pipeline ./internal/security` and `(cd test/vtharness && go test -race -count=1 ./...)` — all passed.
+
+---
+## Milestone M5 — Stream Filter Security, Clipboard, A11y & Termcap Hardening
+- **Timestamp:** 2026-12-14T19:41:00+02:00
+- **Branch:** `fix/v1-hardening`
+- **TDD:** Added failing tests in `internal/bidi/m5_hardening_test.go`, `internal/sanitize/m5_hardening_test.go`, `internal/a11y/m5_hardening_test.go`, and `internal/termcap/m5_hardening_test.go`. Confirmed failure, then fixed:
+  - `internal/bidi/stream_vt_parser.go` & `stream_filter.go`: Added unified `isBlockedOSC` blocking OSC 52 (incl. zero-padded `052`) and chained OSC 4/10–19 `?` queries across `dispatchSeq`, `vtOSCEscape`, `CAN`/`SUB`, `MaxOSCBytes` overflow, and `FlushPartial(true)` in both prose and bypass modes; fixed `f.width` on idle partial flush and `f.lineHasGlyphs = false` reset.
+  - `internal/bidi/stream_sync_probe.go` & `stream_fastpath.go`: Added `isHomeCUPParams` (`1`, `;1`, `1;`, `0;0`, `01;01`), `DECSED` (`?0J`/`?2J`) + `CHA`/`CUB`/`VPA`/`IL`/`DL` redraw CSIs, `enterInlineBypass(1)` in `abortSyncProbeToBypass`, cleared sticky `inSyncBypass` on timeout, and fixed 4-byte emoji `hasIncompleteUTF8Tail` (`n - 4`).
+  - `internal/sanitize/clipboard.go`: Added 4 MiB cap, stripped `\r` pastejacking, stripped 8-bit/UTF-8 C1 (`0x9B`) and ISO-2022 multi-byte ESC sequences, stopped CSI at `\n`, and ran `TrimRight` after stripping controls/BiDi.
+  - `internal/a11y/detect_windows.go`: Added `nil` guard, `nvda.exe` and `jfw.exe` detection alongside `Narrator.exe`.
+  - `internal/termcap/detect.go`: Fixed `cliMode="force"`/`"off"` precedence over `BAYAN_ACCESSIBLE`, prioritized explicit terminal env vars (`WT_SESSION`, `KITTY_WINDOW_ID`, `TERM_PROGRAM`, etc.) over inherited `VTE_VERSION`/`KONSOLE_VERSION`.
+- **Verification:** `CGO_ENABLED=1 go test -race -count=1 -p 1 ./internal/bidi ./internal/sanitize ./internal/a11y ./internal/termcap` — all 4 packages passed.

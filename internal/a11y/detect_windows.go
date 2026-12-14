@@ -44,6 +44,9 @@ type processEntry32W struct {
 }
 
 func detectPlatform(st *Status) {
+	if st == nil {
+		return
+	}
 	if !st.ScreenReaderActive {
 		var srActive uint32
 		r, _, _ := procSystemParamsInfo.Call(
@@ -58,9 +61,11 @@ func detectPlatform(st *Status) {
 		}
 	}
 
-	if !st.ScreenReaderActive && isNarratorRunning() {
-		st.ScreenReaderActive = true
-		st.Source = "Narrator.exe"
+	if !st.ScreenReaderActive {
+		if srName := detectScreenReaderProcess(); srName != "" {
+			st.ScreenReaderActive = true
+			st.Source = srName
+		}
 	}
 
 	var hc highContrastW
@@ -76,10 +81,10 @@ func detectPlatform(st *Status) {
 	}
 }
 
-func isNarratorRunning() bool {
+func detectScreenReaderProcess() string {
 	snap, _, _ := procCreateSnap.Call(th32csSnapProcess, 0)
 	if snap == uintptr(syscall.InvalidHandle) || snap == 0 {
-		return false
+		return ""
 	}
 	defer syscall.CloseHandle(syscall.Handle(snap))
 
@@ -88,10 +93,15 @@ func isNarratorRunning() bool {
 	r, _, _ := procProcessFirst.Call(snap, uintptr(unsafe.Pointer(&pe)))
 	for r != 0 {
 		name := syscall.UTF16ToString(pe.szExeFile[:])
-		if strings.EqualFold(name, "Narrator.exe") {
-			return true
+		switch {
+		case strings.EqualFold(name, "Narrator.exe"):
+			return "Narrator.exe"
+		case strings.EqualFold(name, "nvda.exe"):
+			return "nvda.exe"
+		case strings.EqualFold(name, "jfw.exe"):
+			return "jfw.exe"
 		}
 		r, _, _ = procProcessNext.Call(snap, uintptr(unsafe.Pointer(&pe)))
 	}
-	return false
+	return ""
 }

@@ -96,7 +96,7 @@ func (f *StreamFilter) handleCSI(seq []byte, now time.Time) error {
 			return nil
 		}
 		isAlwaysBypass := final == 'A' || final == 'F' || (final == 'J' && (len(params) == 0 || bytes.Equal(params, []byte("0"))))
-		isHomeCUP := (final == 'H' || final == 'f') && (len(params) == 0 || bytes.Equal(params, []byte("1;1")))
+		isHomeCUP := isHomeCUPParams(params, final)
 		isClearAll := final == 'J' && bytes.Equal(params, []byte("2"))
 		if isAlwaysBypass || f.lineHasGlyphs || (!isHomeCUP && !isClearAll) {
 			f.enterInlineBypass(2)
@@ -190,7 +190,7 @@ func (f *StreamFilter) enterInlineBypass(cleanLines int) {
 func (f *StreamFilter) abortSyncProbeToBypass() {
 	f.syncProbing = false
 	f.inSyncBypass = true
-	f.mode = ModeInlineRedrawBypass
+	f.enterInlineBypass(1)
 	f.outBuf = append(f.outBuf, f.probeBuf...)
 	f.probeBuf = f.probeBuf[:0]
 }
@@ -198,6 +198,7 @@ func (f *StreamFilter) abortSyncProbeToBypass() {
 func (f *StreamFilter) checkDeadlines(now time.Time) error {
 	if f.syncProbing && !now.Before(f.syncDeadline) {
 		f.abortSyncProbeToBypass()
+		f.inSyncBypass = false // Allow normal \n clean-line hysteresis to recover if ?2026l never arrives
 	}
 	if f.pendingCR && !now.Before(f.crDeadline) {
 		f.pendingCR = false
@@ -258,12 +259,28 @@ func isAltScreenMode(p []byte) bool {
 	return false
 }
 
+func isHomeCUPParams(params []byte, final byte) bool {
+	if final != 'H' && final != 'f' {
+		return false
+	}
+	switch string(params) {
+	case "", "1", "1;1", ";1", "1;", ";", "0", "0;0", "01;01":
+		return true
+	}
+	return false
+}
+
 func isInlineRedrawCSI(params []byte, final byte) bool {
 	switch final {
-	case 'A', 'F', 'K', 'H', 'f':
+	case 'A', 'B', 'D', 'E', 'F', 'G', 'H', 'K', 'L', 'M', 'P', 'S', 'T', 'X', 'd', 'f', '`', '@':
 		return true
 	case 'J':
-		return len(params) == 0 || bytes.Equal(params, []byte("0")) || bytes.Equal(params, []byte("2"))
+		return len(params) == 0 ||
+			bytes.Equal(params, []byte("0")) ||
+			bytes.Equal(params, []byte("1")) ||
+			bytes.Equal(params, []byte("2")) ||
+			bytes.Equal(params, []byte("?0")) ||
+			bytes.Equal(params, []byte("?2"))
 	default:
 		return false
 	}

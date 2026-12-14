@@ -31,7 +31,8 @@ type Resolution struct {
 //
 // Precedence: CLI flags > BAYAN_BIDI_MODE / BAYAN_ACCESSIBLE > passive auto.
 func Resolve(cliMode string, cliAccessible bool) Resolution {
-	mode := parseMode(cliMode)
+	cliParsed := parseMode(cliMode)
+	mode := cliParsed
 	if mode == "" {
 		mode = parseMode(os.Getenv("BAYAN_BIDI_MODE"))
 	}
@@ -39,7 +40,21 @@ func Resolve(cliMode string, cliAccessible bool) Resolution {
 		mode = ModeAuto
 	}
 
-	if cliAccessible || term.IsTruthyEnv(os.Getenv("BAYAN_ACCESSIBLE")) {
+	if cliAccessible {
+		return Resolution{
+			Mode:       mode,
+			Transform:  false,
+			Accessible: true,
+			Reason:     "accessible",
+		}
+	}
+	if cliParsed == ModeForce {
+		return Resolution{Mode: ModeForce, Transform: true, Reason: "cli force"}
+	}
+	if cliParsed == ModeOff {
+		return Resolution{Mode: ModeOff, Transform: false, Reason: "cli off"}
+	}
+	if term.IsTruthyEnv(os.Getenv("BAYAN_ACCESSIBLE")) {
 		return Resolution{
 			Mode:       mode,
 			Transform:  false,
@@ -50,9 +65,9 @@ func Resolve(cliMode string, cliAccessible bool) Resolution {
 
 	switch mode {
 	case ModeForce:
-		return Resolution{Mode: ModeForce, Transform: true, Reason: "cli/env force"}
+		return Resolution{Mode: ModeForce, Transform: true, Reason: "env force"}
 	case ModeOff:
-		return Resolution{Mode: ModeOff, Transform: false, Reason: "cli/env off"}
+		return Resolution{Mode: ModeOff, Transform: false, Reason: "env off"}
 	default:
 		transform, reason := detectAuto()
 		return Resolution{Mode: ModeAuto, Transform: transform, Reason: reason}
@@ -73,26 +88,7 @@ func parseMode(raw string) BidiMode {
 }
 
 func detectAuto() (bool, string) {
-	// Native-BiDi / multiplexer passthrough guards.
-	if os.Getenv("TMUX") != "" {
-		return false, "tmux"
-	}
-	if os.Getenv("STY") != "" {
-		return false, "screen"
-	}
-	if vte := strings.TrimSpace(os.Getenv("VTE_VERSION")); vte != "" {
-		if n, err := strconv.Atoi(vte); err == nil && n >= 5800 {
-			return false, "vte>=5800"
-		}
-	}
-	if os.Getenv("KONSOLE_VERSION") != "" {
-		return false, "konsole"
-	}
-	if strings.EqualFold(strings.TrimSpace(os.Getenv("TERM_PROGRAM")), "mintty") {
-		return false, "mintty-native-bidi"
-	}
-
-	// Known terminals requiring bayan BiDi transformation.
+	// Explicit outer terminals take precedence over inherited VTE/Konsole vars.
 	if os.Getenv("WT_SESSION") != "" {
 		return true, "windows-terminal"
 	}
@@ -108,9 +104,29 @@ func detectAuto() (bool, string) {
 	if os.Getenv("WEZTERM_PANE") != "" || os.Getenv("WEZTERM_EXECUTABLE") != "" {
 		return true, "wezterm"
 	}
-	switch strings.ToLower(strings.TrimSpace(os.Getenv("TERM_PROGRAM"))) {
+	termProg := strings.ToLower(strings.TrimSpace(os.Getenv("TERM_PROGRAM")))
+	if termProg == "mintty" {
+		return false, "mintty-native-bidi"
+	}
+	switch termProg {
 	case "vscode", "wezterm", "iterm.app", "iterm2", "ghostty", "alacritty", "kitty":
-		return true, strings.ToLower(os.Getenv("TERM_PROGRAM"))
+		return true, termProg
+	}
+
+	// Native-BiDi / multiplexer passthrough guards.
+	if os.Getenv("TMUX") != "" {
+		return false, "tmux"
+	}
+	if os.Getenv("STY") != "" {
+		return false, "screen"
+	}
+	if vte := strings.TrimSpace(os.Getenv("VTE_VERSION")); vte != "" {
+		if n, err := strconv.Atoi(vte); err == nil && n >= 5800 {
+			return false, "vte>=5800"
+		}
+	}
+	if os.Getenv("KONSOLE_VERSION") != "" {
+		return false, "konsole"
 	}
 
 	// Default (e.g. inbox Windows conhost): transform enabled.
