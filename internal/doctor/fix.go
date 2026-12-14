@@ -7,7 +7,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 )
 
@@ -87,16 +86,15 @@ func fixTarget(path, label, jsonKey, fallbackSnippet string, yes bool, reader *b
 		return nil
 	}
 
-	// Match `"face": "..."` or `"terminal.integrated.fontFamily": "..."` outside comments.
-	re := regexp.MustCompile(`(` + regexp.QuoteMeta(jsonKey) + `\s*:\s*)"([^"]*)"`)
-	loc := re.FindStringSubmatchIndex(content)
-	if loc == nil {
+	// Find `"face"` or `"terminal.integrated.fontFamily"` outside comments with escape awareness.
+	valStart, valEnd, ok := findJSONCStringValue(content, jsonKey)
+	if !ok {
 		fmt.Fprintf(out, "[INFO] %s (%s): %s not set; add manually to preserve comments/structure:\n", label, path, jsonKey)
 		fmt.Fprintf(out, "  %s: %s\n", jsonKey, fallbackSnippet)
 		return nil
 	}
 
-	curFont := content[loc[4]:loc[5]]
+	curFont := content[valStart:valEnd]
 	if strings.Contains(strings.ToLower(curFont), "courier new") {
 		fmt.Fprintf(out, "[OK] %s (%s): %s already includes Courier New (%q)\n", label, path, jsonKey, curFont)
 		return nil
@@ -105,6 +103,14 @@ func fixTarget(path, label, jsonKey, fallbackSnippet string, yes bool, reader *b
 	newFont := "Courier New"
 	if strings.TrimSpace(curFont) != "" {
 		newFont = curFont + ", Courier New"
+	}
+
+	updated := content[:valStart] + newFont + content[valEnd:]
+	var verify map[string]any
+	if err := json.Unmarshal([]byte(stripJSONC(updated)), &verify); err != nil {
+		fmt.Fprintf(out, "[WARN] %s (%s): proposed edit failed JSONC validation; no changes made.\n", label, path)
+		fmt.Fprintf(out, "  Paste manually: %s: %s\n", jsonKey, fallbackSnippet)
+		return nil
 	}
 
 	fmt.Fprintf(out, "[FIX] %s: %s\n", label, path)
@@ -125,10 +131,85 @@ func fixTarget(path, label, jsonKey, fallbackSnippet string, yes bool, reader *b
 		return fmt.Errorf("backup %s: %w", bakPath, err)
 	}
 
-	updated := content[:loc[4]] + newFont + content[loc[5]:]
 	if err := os.WriteFile(path, []byte(updated), 0644); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
 	}
 	fmt.Fprintf(out, "  Updated %s (backup: %s)\n", path, bakPath)
 	return nil
+}
+
+// findJSONCStringValue locates the inner byte range [start, end) of the string value
+// for jsonKey (e.g. `"face"`), skipping // and /* */ comments and handling escaped quotes.
+func findJSONCStringValue(s, jsonKey string) (int, int, bool) {
+	n := len(s)
+	i := 0
+	for i < n {
+		// Skip line comments
+		if i+1 < n && s[i] == '/' && s[i+1] == '/' {
+			i += 2
+			for i < n && s[i] != '\n' {
+				i++
+			}
+			continue
+		}
+		// Skip block comments
+		if i+1 < n && s[i] == '/' && s[i+1] == '*' {
+			i += 2
+			for i+1 < n && !(s[i] == '*' && s[i+1] == '/') {
+				i++
+			}
+			i += 2
+			continue
+		}
+		// String literal
+		if s[i] == '"' {
+			strStart := i
+			i++
+			for i < n {
+				if s[i] == '\\' {
+					i += 2
+					continue
+				}
+				if s[i] == '"' {
+					i++
+					break
+				}
+				i++
+			}
+			tok := s[strStart:i]
+			if tok != jsonKey {
+				continue
+			}
+			// Skip whitespace and comments before ':'
+			j := i
+			for j < n && (s[j] == ' ' || s[j] == '\t' || s[j] == '\r' || s[j] == '\n') {
+				j++
+			}
+			if j >= n || s[j] != ':' {
+				continue
+			}
+			j++
+			for j < n && (s[j] == ' ' || s[j] == '\t' || s[j] == '\r' || s[j] == '\n') {
+				j++
+			}
+			if j >= n || s[j] != '"' {
+				continue
+			}
+			valStart := j + 1
+			j++
+			for j < n {
+				if s[j] == '\\' {
+					j += 2
+					continue
+				}
+				if s[j] == '"' {
+					return valStart, j, true
+				}
+				j++
+			}
+			return 0, 0, false
+		}
+		i++
+	}
+	return 0, 0, false
 }

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/Mido191020/bayan/internal/a11y"
 	"github.com/Mido191020/bayan/internal/agy"
 	"github.com/Mido191020/bayan/internal/bidi"
 	"github.com/Mido191020/bayan/internal/pty"
@@ -159,6 +160,9 @@ func resolveBidiOrExit(bidiMode string, accessible bool) termcap.Resolution {
 			os.Exit(2)
 		}
 	}
+	if a11y.Detect(accessible).ScreenReaderActive {
+		accessible = true
+	}
 	return termcap.Resolve(bidiMode, accessible)
 }
 
@@ -166,6 +170,7 @@ func runAGY(args []string) {
 	bidiMode, accessible, agyArgs := extractBidiFlags(args)
 	res := resolveBidiOrExit(bidiMode, accessible)
 
+	alreadyActive := pty.IsActiveSentinel()
 	_ = pty.WithActiveSentinel(os.Environ())
 	_ = os.Setenv(pty.ActiveEnvSentinel, "1")
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -173,7 +178,7 @@ func runAGY(args []string) {
 
 	cmdArgs := append([]string{"agy"}, agyArgs...)
 	code, err := pty.RunWrappedWithOptions(ctx, cmdArgs, resolveAGYDir(""), pty.RunOptions{
-		BidiTransform: res.Transform,
+		BidiTransform: res.Transform && !alreadyActive,
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error running wrapped agy: %v\n", err)
@@ -201,13 +206,14 @@ func runWrappedCmd(args []string) {
 		fmt.Fprintln(os.Stderr, "usage: bayan run [--bidi-mode=auto|force|off] [--accessible] [--agy-dir <dir>] <command> [args...]")
 		os.Exit(1)
 	}
+	alreadyActive := pty.IsActiveSentinel()
 	_ = pty.WithActiveSentinel(os.Environ())
 	_ = os.Setenv(pty.ActiveEnvSentinel, "1")
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 
 	code, err := pty.RunWrappedWithOptions(ctx, cmdArgs, resolveAGYDir(agyDir), pty.RunOptions{
-		BidiTransform: res.Transform,
+		BidiTransform: res.Transform && !alreadyActive,
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error running %q: %v\n", cmdArgs[0], err)

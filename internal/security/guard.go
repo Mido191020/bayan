@@ -21,8 +21,7 @@ func SanitizeLine(runes []rune, maxCombining int) SanitizeResult {
 	}
 	out := make([]rune, 0, len(runes)+2)
 	var res SanitizeResult
-	overrideDepth := 0
-	isolateDepth := 0
+	var closeStack []rune
 	combiningRun := 0
 
 	for _, r := range runes {
@@ -33,19 +32,22 @@ func SanitizeLine(runes []rune, maxCombining int) SanitizeResult {
 		}
 
 		// 2. Track BiDi overrides/embeddings (LRE/RLE/LRO/RLO -> PDF) and isolates (LRI/RLI/FSI -> PDI)
-		// Note: Cf format characters do NOT reset combiningRun to prevent Zalgo bypasses.
+		// using a nesting stack so EOL closing happens inside-out.
 		switch r {
 		case '\u202A', '\u202B', '\u202D', '\u202E':
-			overrideDepth++
+			closeStack = append(closeStack, '\u202C')
 		case '\u202C':
-			if overrideDepth > 0 {
-				overrideDepth--
+			if len(closeStack) > 0 && closeStack[len(closeStack)-1] == '\u202C' {
+				closeStack = closeStack[:len(closeStack)-1]
 			}
 		case '\u2066', '\u2067', '\u2068':
-			isolateDepth++
+			closeStack = append(closeStack, '\u2069')
 		case '\u2069':
-			if isolateDepth > 0 {
-				isolateDepth--
+			for idx := len(closeStack) - 1; idx >= 0; idx-- {
+				if closeStack[idx] == '\u2069' {
+					closeStack = closeStack[:idx]
+					break
+				}
 			}
 		default:
 			if unicode.Is(unicode.Mn, r) || unicode.Is(unicode.Me, r) || unicode.Is(unicode.Mc, r) {
@@ -61,15 +63,9 @@ func SanitizeLine(runes []rune, maxCombining int) SanitizeResult {
 		out = append(out, r)
 	}
 
-	// 3. Close any unbalanced overrides/embeddings and isolates at EOL
-	for overrideDepth > 0 {
-		out = append(out, '\u202C')
-		overrideDepth--
-		res.ClosedOverride = true
-	}
-	for isolateDepth > 0 {
-		out = append(out, '\u2069')
-		isolateDepth--
+	// 3. Close any unbalanced overrides/embeddings and isolates inside-out at EOL
+	for i := len(closeStack) - 1; i >= 0; i-- {
+		out = append(out, closeStack[i])
 		res.ClosedOverride = true
 	}
 

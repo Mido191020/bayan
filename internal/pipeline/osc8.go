@@ -30,7 +30,7 @@ func NewLinkTable() *LinkTable {
 // If uri == "", it returns 0 (close link).
 // If params lacks "id=", it auto-assigns "id=bN" so split RTL/LTR fragments stay unified.
 func (t *LinkTable) Intern(params, uri string) uint16 {
-	if uri == "" {
+	if uri == "" || hasControlByte(params) || hasControlByte(uri) {
 		return 0
 	}
 	rawKey := params + "\x00" + uri
@@ -54,6 +54,15 @@ func (t *LinkTable) Intern(params, uri string) uint16 {
 	t.links = append(t.links, LinkEntry{Params: storedParams, URI: uri})
 	t.index[rawKey] = id
 	return id
+}
+
+func hasControlByte(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] < 0x20 || s[i] == 0x7F {
+			return true
+		}
+	}
+	return false
 }
 
 func hasOSC8IDParam(params string) bool {

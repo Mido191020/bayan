@@ -127,15 +127,15 @@ function checkOssGrantReplies() {
 function isRelevantGrantEmail_(from, subject, body) {
   const combined = `${subject}\n${body.slice(0, 2500)}`;
 
-  // Always notify if any high-signal grant/project keyword appears
-  if (CONFIG.GRANT_KEYWORDS.some((re) => re.test(combined))) {
-    return true;
-  }
-
-  // Otherwise, filter out common marketing/security emails
+  // Filter out common marketing/security emails first so verification codes never leak
   const subjectAndHead = `${subject}\n${body.slice(0, 800)}`;
   if (CONFIG.NOISE_PATTERNS.some((re) => re.test(subjectAndHead))) {
     return false;
+  }
+
+  // Always notify if any high-signal grant/project keyword appears
+  if (CONFIG.GRANT_KEYWORDS.some((re) => re.test(combined))) {
+    return true;
   }
 
   // Direct non-marketing emails from official domains still pass
