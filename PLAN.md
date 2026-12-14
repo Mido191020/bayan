@@ -31,11 +31,11 @@
 - [x] **4.5** Add `pkg/vt/parser_test.go` (`FuzzVTParser` 30s + 1s watchdog test + Kitty Keyboard colon `CSI u` stdin pass-through test).
 
 ## Batch 5 — Win32 ConPTY Hardening & WSL2/Unix PTY (`internal/pty`, `cmd/bayan`)
-- [ ] **5.1** Add `cmd/bayan/bayan.exe.manifest` (`<activeCodePage>UTF-8</activeCodePage>`, `<longPathAware>true</longPathAware>`) + `.syso` build wiring.
-- [ ] **5.2** Harden `internal/pty/conpty_windows.go` (`STARTF_USESTDHANDLES`, `runtime.Pinner`, 64 KB pipes, Job Object).
-- [ ] **5.3** Add optional side-by-side `conpty.dll` + `OpenConsole.exe` loader (`conpty_loader_windows.go`) with arch validation.
-- [ ] **5.4** Implement `internal/pty/pty_unix.go` (`TIOCSWINSZ` + `SIGWINCH`) for WSL2/Linux/macOS.
-- [ ] **5.5** Implement `BAYAN_ACTIVE=1` sentinel (anti-double-shaping) + ConPTY resize-storm `-race` test.
+- [x] **5.1** Add `cmd/bayan/bayan.exe.manifest` (`<activeCodePage>UTF-8</activeCodePage>`, `<longPathAware>true</longPathAware>`) + `.syso` build wiring.
+- [x] **5.2** Harden `internal/pty/conpty_windows.go` (`STARTF_USESTDHANDLES`, `runtime.Pinner`, 64 KB pipes, Job Object).
+- [x] **5.3** Add optional side-by-side `conpty.dll` + `OpenConsole.exe` loader (`conpty_loader_windows.go`) with arch validation.
+- [x] **5.4** Implement `internal/pty/pty_unix.go` (`TIOCSWINSZ` + `SIGWINCH`) for WSL2/Linux/macOS.
+- [x] **5.5** Implement `BAYAN_ACTIVE=1` sentinel (anti-double-shaping) + ConPTY resize-storm `-race` test.
 
 ## Batch 6 — Accessibility & Security Guards (`internal/a11y`, `internal/security`)
 - [ ] **6.1** Implement `internal/a11y/detect_windows.go` checking BOTH `SPI_GETSCREENREADER` (`0x0046`) AND `Narrator.exe`.
