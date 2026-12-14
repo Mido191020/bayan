@@ -27,3 +27,15 @@ This log records every milestone (M0–M7) completed in `C:\dev\bayan-builder`, 
   - `scripts/manual_matrix_check.ps1`: Replaced PS7 `??` with PS 5.1 `if/else`, removed `C:\Users\Mido` paths, added `$LASTEXITCODE` checks and `try/finally` temp cleanup.
   - `cmd/bayan/ci_workflow_test.go`: Walked up to `go.mod`, added assertions for `go build`, `go test -race`, `permissions:`, `syft`, manifest GUID/`asInvoker`, and PS 5.1 script invariants.
 - **Verification:** `CGO_ENABLED=0 go test -race -count=1 ./cmd/bayan` & `TestStreamFilter64KiBLineDoSCap` (`internal/bidi`) passed.
+
+---
+## Milestone M2 — Doctor & Font Diagnostics Hardening
+- **Timestamp:** 2026-12-14T19:30:00+02:00
+- **Branch:** `fix/v1-hardening`
+- **TDD:** Added 4 failing tests in `internal/doctor/fix_test.go` (`TestFindJSONCStringValue_UnterminatedEscapeAndComments`, `TestFixFontConfig_PreservesExistingBackup`, `TestRun10Point_DECRPMModePrefixAndLocale`, `TestAnalyzeFont_PartialFormsBReportsMissingFormsB`), confirmed failure, then fixed:
+  - `internal/doctor/fix.go`: Guarded `i+1 < n` on `\` escapes, added `skipJSONCWSAndComments`, added `Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe`, preserved existing `.bayan.bak`.
+  - `internal/doctor/doctor10.go`: Required `?2501;` prefix in DECRPM matching, checked `LC_ALL`/`LC_CTYPE`/`LANG` UTF-8 locale, passed `detailOrNotSet(a11ySt.Source)`.
+  - `internal/doctor/runtime_windows.go`: Checked `procGetConsoleOutCP.Find()` and included detected `cp` in `WIN_CODEPAGE_NOT_UTF8`.
+  - `internal/doctor/font.go` & `doctor.go`: Fixed `AnalyzeFont` partial Forms-B reporting without shadowing `FONT_MISSING_LAM_ALEF`; prioritized exact font filename matches in `findFontFile`.
+  - `cmd/bayan/doctor.go`: Refactored `runDoctorWithIO(args, stdout, stderr) int` with `flag.ContinueOnError`, `--lang`, `--json`, unified exit code, and post-`--fix` re-verification.
+- **Verification:** `CGO_ENABLED=1 go test -race -count=1 -p 1 ./internal/doctor ./cmd/bayan` — both packages passed.

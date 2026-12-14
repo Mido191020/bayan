@@ -29,6 +29,7 @@ func DefaultFixOptions(yes bool) FixOptions {
 	if local := os.Getenv("LOCALAPPDATA"); local != "" {
 		wtCandidates := []string{
 			filepath.Join(local, "Packages", "Microsoft.WindowsTerminal_8wekyb3d8bbwe", "LocalState", "settings.json"),
+			filepath.Join(local, "Packages", "Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe", "LocalState", "settings.json"),
 			filepath.Join(local, "Microsoft", "Windows Terminal", "settings.json"),
 		}
 		for _, p := range wtCandidates {
@@ -127,8 +128,10 @@ func fixTarget(path, label, jsonKey, fallbackSnippet string, yes bool, reader *b
 	}
 
 	bakPath := path + ".bayan.bak"
-	if err := os.WriteFile(bakPath, raw, 0644); err != nil {
-		return fmt.Errorf("backup %s: %w", bakPath, err)
+	if _, statErr := os.Stat(bakPath); os.IsNotExist(statErr) {
+		if err := os.WriteFile(bakPath, raw, 0644); err != nil {
+			return fmt.Errorf("backup %s: %w", bakPath, err)
+		}
 	}
 
 	if err := os.WriteFile(path, []byte(updated), 0644); err != nil {
@@ -167,6 +170,9 @@ func findJSONCStringValue(s, jsonKey string) (int, int, bool) {
 			i++
 			for i < n {
 				if s[i] == '\\' {
+					if i+1 >= n {
+						return 0, 0, false
+					}
 					i += 2
 					continue
 				}
@@ -176,22 +182,19 @@ func findJSONCStringValue(s, jsonKey string) (int, int, bool) {
 				}
 				i++
 			}
+			if i > n {
+				return 0, 0, false
+			}
 			tok := s[strStart:i]
 			if tok != jsonKey {
 				continue
 			}
 			// Skip whitespace and comments before ':'
-			j := i
-			for j < n && (s[j] == ' ' || s[j] == '\t' || s[j] == '\r' || s[j] == '\n') {
-				j++
-			}
+			j := skipJSONCWSAndComments(s, i)
 			if j >= n || s[j] != ':' {
 				continue
 			}
-			j++
-			for j < n && (s[j] == ' ' || s[j] == '\t' || s[j] == '\r' || s[j] == '\n') {
-				j++
-			}
+			j = skipJSONCWSAndComments(s, j+1)
 			if j >= n || s[j] != '"' {
 				continue
 			}
@@ -199,6 +202,9 @@ func findJSONCStringValue(s, jsonKey string) (int, int, bool) {
 			j++
 			for j < n {
 				if s[j] == '\\' {
+					if j+1 >= n {
+						return 0, 0, false
+					}
 					j += 2
 					continue
 				}
@@ -212,4 +218,32 @@ func findJSONCStringValue(s, jsonKey string) (int, int, bool) {
 		i++
 	}
 	return 0, 0, false
+}
+
+func skipJSONCWSAndComments(s string, j int) int {
+	n := len(s)
+	for j < n {
+		switch {
+		case s[j] == ' ' || s[j] == '\t' || s[j] == '\r' || s[j] == '\n':
+			j++
+		case j+1 < n && s[j] == '/' && s[j+1] == '/':
+			j += 2
+			for j < n && s[j] != '\n' {
+				j++
+			}
+		case j+1 < n && s[j] == '/' && s[j+1] == '*':
+			j += 2
+			for j+1 < n && !(s[j] == '*' && s[j+1] == '/') {
+				j++
+			}
+			if j+1 < n {
+				j += 2
+			} else {
+				return n
+			}
+		default:
+			return j
+		}
+	}
+	return j
 }

@@ -161,7 +161,7 @@ func AnalyzeFont(fi *FontInfo) []Finding {
 			Severity: SeverityWarn,
 			Message:  fmt.Sprintf("Font %q has zero Arabic coverage; DirectWrite will fall back to a proportional system font. Recommend DejaVu Sans Mono (Tier 1) or Courier New (Tier 2).", fi.FamilyName),
 		})
-	case hasArabicBase && !hasFormsB && !hasAnyFormsB:
+	case hasArabicBase && !hasAnyFormsB:
 		out = append(out, Finding{
 			Code:     "FONT_MISSING_FORMS_B",
 			Severity: SeverityWarn,
@@ -172,6 +172,12 @@ func AnalyzeFont(fi *FontInfo) []Finding {
 			Code:     "FONT_MISSING_LAM_ALEF",
 			Severity: SeverityWarn,
 			Message:  fmt.Sprintf("Font %q lacks Lam-Alef Presentation Forms (U+FEF5-U+FEFC, e.g. Vazir Code trap). Add DejaVu Sans Mono or Courier New as fallback.", fi.FamilyName),
+		})
+	case !hasFormsB:
+		out = append(out, Finding{
+			Code:     "FONT_MISSING_FORMS_B",
+			Severity: SeverityWarn,
+			Message:  fmt.Sprintf("Font %q has incomplete Arabic Presentation Forms-B coverage (U+FE70-U+FEFF). Recommend DejaVu Sans Mono or Courier New.", fi.FamilyName),
 		})
 	}
 
