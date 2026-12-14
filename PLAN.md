@@ -38,11 +38,11 @@
 - [x] **5.5** Implement `BAYAN_ACTIVE=1` sentinel (anti-double-shaping) + ConPTY resize-storm `-race` test.
 
 ## Batch 6 — Accessibility & Security Guards (`internal/a11y`, `internal/security`)
-- [ ] **6.1** Implement `internal/a11y/detect_windows.go` checking BOTH `SPI_GETSCREENREADER` (`0x0046`) AND `Narrator.exe`.
-- [ ] **6.2** Wire `--a11y` / `BAYAN_A11Y=1` logical pass-through + `NO_COLOR` / `SPI_GETHIGHCONTRAST` compliance.
-- [ ] **6.3** Implement `internal/security/guard.go` (`U+E0000–U+E007F` tag scrubber + unbalanced `RLO`/`LRO` EOL terminator).
-- [ ] **6.4** Implement Zalgo combining-mark cap (default 4) + 1 MB unfinished-line ceiling in `internal/pipeline`.
-- [ ] **6.5** Add a11y + security tests (zero `U+FE70–U+FEFF` under `--a11y`, `CVE-2021-42574`, tag smuggling, 10k-mark Zalgo).
+- [x] **6.1** Implement `internal/a11y/detect_windows.go` checking BOTH `SPI_GETSCREENREADER` (`0x0046`) AND `Narrator.exe`.
+- [x] **6.2** Wire `--a11y` / `BAYAN_A11Y=1` logical pass-through + `NO_COLOR` / `SPI_GETHIGHCONTRAST` compliance.
+- [x] **6.3** Implement `internal/security/guard.go` (`U+E0000–U+E007F` tag scrubber + unbalanced `RLO`/`LRO` EOL terminator).
+- [x] **6.4** Implement Zalgo combining-mark cap (default 4) + 1 MB unfinished-line ceiling in `internal/pipeline`.
+- [x] **6.5** Add a11y + security tests (zero `U+FE70–U+FEFF` under `--a11y`, `CVE-2021-42574`, tag smuggling, 10k-mark Zalgo).
 
 ## Batch 7 — Torture Test, PGO Benchmarks & Developer UX (`testdata/`, `cmd/bayan`)
 - [ ] **7.1** Create `testdata/torture_100.json` (100 canonical RTL/AI-CLI/table/security cases) + golden runner test.
