@@ -63,7 +63,7 @@ func (p *Parser) IsASCIIFastPath(chunk []byte) bool {
 		return false
 	}
 	for _, b := range chunk {
-		if b >= 0x80 || b == 0x1b {
+		if b < 0x20 || b >= 0x7f {
 			return false
 		}
 	}
@@ -99,8 +99,13 @@ func (p *Parser) step(b byte, emit func(Action)) {
 			p.utf8Buf[p.utf8Len] = b
 			p.utf8Len++
 			if utf8.FullRune(p.utf8Buf[:p.utf8Len]) {
-				r, _ := utf8.DecodeRune(p.utf8Buf[:p.utf8Len])
-				p.utf8Len = 0
+				r, size := utf8.DecodeRune(p.utf8Buf[:p.utf8Len])
+				if size < p.utf8Len {
+					copy(p.utf8Buf[:], p.utf8Buf[size:p.utf8Len])
+					p.utf8Len -= size
+				} else {
+					p.utf8Len = 0
+				}
 				if emit != nil {
 					emit(Action{Type: ActionPrint, Rune: r})
 				}

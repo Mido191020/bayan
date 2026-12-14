@@ -28,11 +28,24 @@ func NewStyleTable() *StyleTable {
 }
 
 // Intern returns the StyleID for an SGR sequence (e.g. "\x1b[31m" or "31;1").
+// Rejects non-SGR sequences (returns 0) to prevent escape-sequence injection.
 func (t *StyleTable) Intern(sgr string) uint16 {
+	if t == nil || sgr == "" {
+		return 0
+	}
+	if !strings.HasPrefix(sgr, "\x1b[") {
+		if isValidSGRParams(sgr) {
+			sgr = "\x1b[" + sgr + "m"
+		} else {
+			return 0
+		}
+	} else if !strings.HasSuffix(sgr, "m") || !isValidSGRParams(sgr[2:len(sgr)-1]) {
+		return 0
+	}
 	if id, ok := t.index[sgr]; ok {
 		return id
 	}
-	if len(t.styles) >= 65535 {
+	if len(t.styles) >= 65536 {
 		return 0
 	}
 	id := uint16(len(t.styles))
@@ -41,9 +54,19 @@ func (t *StyleTable) Intern(sgr string) uint16 {
 	return id
 }
 
+func isValidSGRParams(params string) bool {
+	for i := 0; i < len(params); i++ {
+		c := params[i]
+		if !((c >= '0' && c <= '9') || c == ';' || c == ':') {
+			return false
+		}
+	}
+	return true
+}
+
 // Get returns the SGR sequence for a StyleID.
 func (t *StyleTable) Get(id uint16) string {
-	if int(id) >= len(t.styles) {
+	if t == nil || int(id) >= len(t.styles) {
 		return ""
 	}
 	return t.styles[id]
@@ -54,7 +77,7 @@ func (t *StyleTable) Get(id uint16) string {
 // If nextID == 0, it emits "\x1b[0m".
 // Otherwise, if prevID != 0 it resets first ("\x1b[0m") then emits the next style.
 func (t *StyleTable) EmitSGRDiff(b *strings.Builder, prevID, nextID uint16) {
-	if prevID == nextID {
+	if b == nil || prevID == nextID {
 		return
 	}
 	if nextID == 0 {

@@ -51,3 +51,17 @@ This log records every milestone (M0–M7) completed in `C:\dev\bayan-builder`, 
   - `internal/pty/conpty_other.go` & `pty_unix.go`: Wired `RunOptions`/`WithActiveSentinel`/`errors.As`/`ctx.Err()`; switched `SetWinsize` from `f.Fd()` to `f.SyscallConn()`, rejected `0x0`, and guarded `WatchSIGWINCH`.
   - `cmd/bayan/main.go`, `init.go`, `record.go`: Wired `bayan record`, added `--a11y` alias, removed dead `WithActiveSentinel` call, called `cancel()` before `os.Exit`, preserved child exit codes, handled empty stdin/`\r\n`, used `@args` splatting, preserved CSI structure in `RedactCapture` with 1 MiB cap.
 - **Verification:** `CGO_ENABLED=1 go test -race -count=1 -p 1 ./internal/pty ./cmd/bayan` — both packages passed.
+
+---
+## Milestone M4 — Core Engine: UAX #9, VT500, Shaper, Security, Pipeline & VTHarness
+- **Timestamp:** 2026-12-14T19:38:30+02:00
+- **Branch:** `fix/v1-hardening`
+- **TDD:** Added failing tests in `pkg/bidi/m4_hardening_test.go`, `pkg/vt/m4_hardening_test.go`, `internal/pipeline/m4_hardening_test.go`, and wired `fields[4]` / `@Reorder:` L2 checks in `pkg/bidi/ucd_conformance_test.go`. Confirmed failures, then fixed:
+  - `pkg/bidi/uax9.go`, `isolate.go`, `barriers.go`: Added `ApplyL4Mirroring`, UAX #9 P1 `ClassB` paragraph splitting (`resolveSingleParaCore`), Unix path isolation (`/`, `~/`, `./`, `../`), `---` rule exclusion, and dashed vertical box-drawing barriers. *(Kept `bpaMaxStack` `return` per BD16.)*
+  - `pkg/bidi/ucd_conformance_test.go`: Wired `fields[4]` and `@Reorder:` with X9-removed index filtering so all UCD L2 reorder cases are verified.
+  - `pkg/vt/parser.go` & `handlers.go`: Restricted `IsASCIIFastPath` to `0x20 <= b && b < 0x7f`, shifted UTF-8 carryover bytes on malformed sequences, added `?1047h/l`, chained color queries (`10;#fff;?`, `4;...;?`, `13..19`), and `IsKittyCSIu` colon-less + optional `ESC[` support.
+  - `pkg/shaper/shaper.go` & `width.go`: Replaced `consumed` slice with `skipIdx := -1`, fixed `U+06DD`/`U+0600` width (`1`), Hangul Jamo medial/trailing (`0`), and `U+2600..U+27BF` 1-cell symbols.
+  - `internal/security/guard.go`: Prevented invisible non-`Cf` (`U+2800`, `U+3164`, `U+115F`, `U+1160`) from resetting `combiningRun`, and allowed Quranic marks (`U+06D6..U+06ED`) up to 6.
+  - `internal/pipeline/` (`line.go`, `styled_rune.go`, `osc8.go`, `ring.go`, `ceiling.go`, `torture_test.go`): Accumulated SGR attributes instead of overwriting, validated/normalized SGR in `StyleTable.Intern` + nil guards, rejected `;`/C1 in `LinkTable.Intern` + `Reset()`, guarded zero-cap `LogicalRingBuffer` + `75KB` OSC 52 cap, bounded `ApplyLineCeiling` UTF-8 backtrack to 3 bytes, and preserved `StyleID`/`LinkID` + `t.Run` + `Expected`/Tag/SGR assertions in `TestTorture100`.
+  - `test/vtharness/grid_oracle_test.go`: Verified `got.Lines[1][4..8]` logical Arabic in alt-screen, checked `json.MarshalIndent` error, and added `sgr_colors_preserved_on_rtl_and_ltr_cells`.
+- **Verification:** `CGO_ENABLED=1 go test -race -count=1 -p 1 ./pkg/... ./internal/pipeline ./internal/security` and `(cd test/vtharness && go test -race -count=1 ./...)` — all passed.

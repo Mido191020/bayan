@@ -52,11 +52,15 @@ func SanitizeLine(runes []rune, maxCombining int) SanitizeResult {
 		default:
 			if unicode.Is(unicode.Mn, r) || unicode.Is(unicode.Me, r) || unicode.Is(unicode.Mc, r) {
 				combiningRun++
-				if combiningRun > maxCombining {
+				limit := maxCombining
+				if r >= 0x06D6 && r <= 0x06ED && limit < 6 {
+					limit = 6
+				}
+				if combiningRun > limit {
 					res.CappedMarks++
 					continue
 				}
-			} else if !unicode.Is(unicode.Cf, r) {
+			} else if !unicode.Is(unicode.Cf, r) && r != 0x2800 && r != 0x3164 && r != 0x115F && r != 0x1160 {
 				combiningRun = 0
 			}
 		}

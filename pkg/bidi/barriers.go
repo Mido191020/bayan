@@ -3,7 +3,11 @@ package bidi
 // IsBarrier reports whether r is a vertical table/diff/pane divider
 // that acts as a UAX #9 Reorder Barrier.
 func IsBarrier(r rune) bool {
-	return r == '│' || r == '┃' || r == '║'
+	switch r {
+	case '│', '┃', '║', '┆', '┇', '┊', '┋', '╎', '╏':
+		return true
+	}
+	return false
 }
 
 // reorderWithBarriers splits runes at barrier characters (│, ┃, ║) and

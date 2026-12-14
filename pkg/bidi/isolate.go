@@ -67,7 +67,7 @@ func FindTechSpans(runes []rune) [][2]int {
 			continue
 		}
 
-		// 4. Windows path: X:\...
+		// 4. Windows path: X:\... or Unix path: /..., ~/..., ./..., ../...
 		if i+2 < n && isASCIILetter(runes[i]) && runes[i+1] == ':' && runes[i+2] == '\\' {
 			j := i + 3
 			for j < n && !unicode.IsSpace(runes[j]) {
@@ -80,10 +80,26 @@ func FindTechSpans(runes []rune) [][2]int {
 			i = j
 			continue
 		}
+		if (i == 0 || unicode.IsSpace(runes[i-1]) || runes[i-1] == '(' || runes[i-1] == '"') &&
+			(runes[i] == '/' && i+1 < n && !unicode.IsSpace(runes[i+1]) ||
+				(runes[i] == '~' && i+1 < n && runes[i+1] == '/') ||
+				(runes[i] == '.' && i+1 < n && runes[i+1] == '/') ||
+				(runes[i] == '.' && i+2 < n && runes[i+1] == '.' && runes[i+2] == '/')) {
+			j := i + 1
+			for j < n && !unicode.IsSpace(runes[j]) {
+				j++
+			}
+			for j > i+1 && isTrailingPunct(runes[j-1]) {
+				j--
+			}
+			spans = append(spans, [2]int{i, j})
+			i = j
+			continue
+		}
 
-		// 5. CLI flag: --flag or -f (at start or after whitespace; exclude bare "--")
+		// 5. CLI flag: --flag or -f (at start or after whitespace; exclude "---" rules)
 		if (i == 0 || unicode.IsSpace(runes[i-1])) && runes[i] == '-' && i+1 < n &&
-			(isASCIILetter(runes[i+1]) || (runes[i+1] == '-' && i+2 < n && !unicode.IsSpace(runes[i+2]))) {
+			(isASCIILetter(runes[i+1]) || (runes[i+1] == '-' && i+2 < n && runes[i+2] != '-' && !unicode.IsSpace(runes[i+2]))) {
 			j := i + 1
 			for j < n && !unicode.IsSpace(runes[j]) {
 				j++

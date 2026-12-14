@@ -28,6 +28,14 @@ func RuneCellWidth(r rune) uint8 {
 	case r >= 0xE0100 && r <= 0xE01EF:
 		return 0
 	}
+	// Visible Arabic Cf signs (End of Ayah, Arabic Number Sign) occupy 1 cell
+	if r == 0x06DD || r == 0x0600 {
+		return 1
+	}
+	// Hangul Jamo medial vowels & trailing consonants are zero-width
+	if (r >= 0x1160 && r <= 0x11FF) || (r >= 0xD7B0 && r <= 0xD7FF) {
+		return 0
+	}
 	// Transparent combining marks (Mn, Me, Cf) from UCD table
 	if GetJoiningType(r) == JoinT {
 		return 0
@@ -63,7 +71,6 @@ func isWideRune(r rune) bool {
 	}
 	return (r >= 0x1100 && r <= 0x115F) ||
 		r == 0x2329 || r == 0x232A ||
-		(r >= 0x2600 && r <= 0x27BF) ||
 		r == 0x2B50 ||
 		(r >= 0x2E80 && r <= 0x303E) ||
 		(r >= 0x3040 && r <= 0xA4CF) ||

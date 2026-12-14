@@ -16,6 +16,7 @@ func ParseStyledLine(line string) ([]StyledRune, *StyleTable, *LinkTable) {
 	out := make([]StyledRune, 0, len(line))
 	var curStyle uint16
 	var curLink uint16
+	var curSGR []string
 
 	i := 0
 	for i < len(line) {
@@ -28,10 +29,16 @@ func ParseStyledLine(line string) ([]StyledRune, *StyleTable, *LinkTable) {
 			if j < len(line) {
 				seq := line[i : j+1]
 				if line[j] == 'm' {
-					if seq == "\x1b[0m" || seq == "\x1b[m" {
+					body := seq[2 : len(seq)-1]
+					if body == "" || body == "0" {
+						curSGR = nil
 						curStyle = 0
+					} else if strings.HasPrefix(body, "0;") {
+						curSGR = []string{body[2:]}
+						curStyle = st.Intern("\x1b[" + body[2:] + "m")
 					} else {
-						curStyle = st.Intern(seq)
+						curSGR = append(curSGR, body)
+						curStyle = st.Intern("\x1b[" + strings.Join(curSGR, ";") + "m")
 					}
 				}
 				i = j + 1
@@ -61,7 +68,11 @@ func ParseStyledLine(line string) ([]StyledRune, *StyleTable, *LinkTable) {
 					if semi := strings.IndexByte(rest, ';'); semi >= 0 {
 						params := rest[:semi]
 						uri := rest[semi+1:]
-						curLink = lt.Intern(params, uri)
+						if uri == "" {
+							curLink = 0
+						} else {
+							curLink = lt.Intern(params, uri)
+						}
 					}
 				}
 				i = end + stLen
@@ -120,7 +131,10 @@ func ProcessStyledLine(styled []StyledRune, styles *StyleTable, opts bidi.Option
 	shapedStyled := make([]StyledRune, len(shaped))
 	shapedRunes := make([]rune, len(shaped))
 	for i, g := range shaped {
-		src := styled[g.LogIndex]
+		var src StyledRune
+		if g.LogIndex >= 0 && g.LogIndex < len(styled) {
+			src = styled[g.LogIndex]
+		}
 		shapedStyled[i] = StyledRune{
 			Rune:      g.Rune,
 			StyleID:   src.StyleID,
