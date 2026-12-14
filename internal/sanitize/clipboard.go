@@ -92,18 +92,24 @@ func ForClipboard(s string, stripRightPad bool) string {
 			line = strings.TrimRight(line, " ")
 		}
 		for _, r := range line {
-			// Drop stray C0 controls except \t and \r.
-			if r < 0x20 && r != '\t' && r != '\r' {
+			// Drop stray C0/C1 controls and DEL except \t and \r.
+			if (r < 0x20 && r != '\t' && r != '\r') || r == 0x7F || (r >= 0x80 && r <= 0x9F) {
+				continue
+			}
+			// Drop Unicode Tag characters (U+E0000..U+E007F).
+			if r >= 0xE0000 && r <= 0xE007F {
 				continue
 			}
 			// Drop synthetic BiDi overrides/isolates.
 			if (r >= 0x202A && r <= 0x202E) || (r >= 0x2066 && r <= 0x2069) {
 				continue
 			}
-			// Safety net: never leak Arabic Presentation Forms-A/B.
+			// Safety net: never leak Arabic Presentation Forms-A/B, except Quranic/currency ligatures.
 			if (r >= 0xFB50 && r <= 0xFDFF) || (r >= 0xFE70 && r <= 0xFEFF) {
 				if repl, ok := presentationToLogical[r]; ok {
 					b.WriteString(repl)
+				} else if r == 0xFDFD || r == 0xFDFA || r == 0xFDFB || r == 0xFDFC || r == 0xFD3E || r == 0xFD3F {
+					b.WriteRune(r)
 				}
 				continue
 			}

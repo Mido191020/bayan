@@ -11,6 +11,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/Mido191020/bayan/internal/a11y"
 	"github.com/Mido191020/bayan/internal/agy"
 	"github.com/Mido191020/bayan/internal/bidi"
 	"github.com/Mido191020/bayan/internal/pty"
@@ -159,6 +160,9 @@ func resolveBidiOrExit(bidiMode string, accessible bool) termcap.Resolution {
 			os.Exit(2)
 		}
 	}
+	if a11y.Detect(accessible).ScreenReaderActive {
+		accessible = true
+	}
 	return termcap.Resolve(bidiMode, accessible)
 }
 
@@ -166,12 +170,15 @@ func runAGY(args []string) {
 	bidiMode, accessible, agyArgs := extractBidiFlags(args)
 	res := resolveBidiOrExit(bidiMode, accessible)
 
-	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM)
+	alreadyActive := pty.IsActiveSentinel()
+	_ = pty.WithActiveSentinel(os.Environ())
+	_ = os.Setenv(pty.ActiveEnvSentinel, "1")
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 
 	cmdArgs := append([]string{"agy"}, agyArgs...)
 	code, err := pty.RunWrappedWithOptions(ctx, cmdArgs, resolveAGYDir(""), pty.RunOptions{
-		BidiTransform: res.Transform,
+		BidiTransform: res.Transform && !alreadyActive,
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error running wrapped agy: %v\n", err)
@@ -199,11 +206,14 @@ func runWrappedCmd(args []string) {
 		fmt.Fprintln(os.Stderr, "usage: bayan run [--bidi-mode=auto|force|off] [--accessible] [--agy-dir <dir>] <command> [args...]")
 		os.Exit(1)
 	}
-	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM)
+	alreadyActive := pty.IsActiveSentinel()
+	_ = pty.WithActiveSentinel(os.Environ())
+	_ = os.Setenv(pty.ActiveEnvSentinel, "1")
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 
 	code, err := pty.RunWrappedWithOptions(ctx, cmdArgs, resolveAGYDir(agyDir), pty.RunOptions{
-		BidiTransform: res.Transform,
+		BidiTransform: res.Transform && !alreadyActive,
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error running %q: %v\n", cmdArgs[0], err)
@@ -417,11 +427,17 @@ func runRender(args []string) {
 			os.Exit(2)
 		}
 	} else {
-		if info, statErr := os.Stat(target); statErr == nil && info.Size() > maxRenderBytes {
+		f, openErr := os.Open(target)
+		if openErr != nil {
+			fmt.Fprintf(os.Stderr, "error reading input: %v\n", openErr)
+			os.Exit(1)
+		}
+		rawBytes, err = io.ReadAll(io.LimitReader(f, maxRenderBytes+1))
+		_ = f.Close()
+		if err == nil && len(rawBytes) > maxRenderBytes {
 			fmt.Fprintf(os.Stderr, "error: file %q exceeds %d MiB limit\n", target, maxRenderBytes/(1024*1024))
 			os.Exit(2)
 		}
-		rawBytes, err = os.ReadFile(target)
 	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error reading input: %v\n", err)
@@ -429,6 +445,13 @@ func runRender(args []string) {
 	}
 
 	text := strings.TrimPrefix(string(rawBytes), "\uFEFF")
+	if target == "-" {
+		lines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
+		for _, line := range lines {
+			fmt.Println(bidi.RenderTerminalMarkdown(line, opts))
+		}
+		return
+	}
 	out := bidi.RenderTerminalMarkdown(text, opts)
 	fmt.Println(out)
 }
