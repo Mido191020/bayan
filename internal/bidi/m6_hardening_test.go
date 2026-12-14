@@ -22,3 +22,17 @@ func TestRenderTerminalMarkdown_NarrowTableNeverOverflowsWidth(t *testing.T) {
 		}
 	}
 }
+
+func TestRenderTerminalMarkdown_DisableBiDi_StripsUnterminatedAndC1OSC52(t *testing.T) {
+	cases := []string{
+		"hello \x1b]52;c;dGVzdA==",
+		"hello \x1b]52;c;dGVzdA==\xc2\x9c world",
+		"hello \xc2\x9d52;c;dGVzdA==\x07 world",
+	}
+	for _, tc := range cases {
+		got := RenderTerminalMarkdown(tc, Options{DisableBiDi: true})
+		if strings.Contains(got, "52;c;") || strings.Contains(got, "dGVzdA==") {
+			t.Fatalf("RenderTerminalMarkdown(%q) leaked OSC 52 payload: %q", tc, got)
+		}
+	}
+}

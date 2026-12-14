@@ -544,7 +544,8 @@ func stripBlockedOSCs(s string) string {
 	var b strings.Builder
 	b.Grow(len(s))
 	for i := 0; i < len(s); {
-		if s[i] == 0x1B && i+1 < len(s) && s[i+1] == ']' {
+		if (s[i] == 0x1B && i+1 < len(s) && s[i+1] == ']') ||
+			(s[i] == 0xC2 && i+1 < len(s) && s[i+1] == 0x9D) {
 			end := -1
 			stLen := 0
 			for j := i + 2; j < len(s); j++ {
@@ -558,13 +559,24 @@ func stripBlockedOSCs(s string) string {
 					stLen = 2
 					break
 				}
-			}
-			if end != -1 {
-				seq := []byte(s[i : end+stLen])
-				if isBlockedOSC(seq) {
-					i = end + stLen
-					continue
+				if s[j] == 0xC2 && j+1 < len(s) && s[j+1] == 0x9C {
+					end = j
+					stLen = 2
+					break
 				}
+			}
+			payloadEnd := end
+			if payloadEnd == -1 {
+				payloadEnd = len(s)
+			}
+			seq := []byte("\x1b]" + s[i+2:payloadEnd])
+			if isBlockedOSC(seq) || end == -1 {
+				if end == -1 {
+					i = len(s)
+				} else {
+					i = end + stLen
+				}
+				continue
 			}
 		}
 		b.WriteByte(s[i])

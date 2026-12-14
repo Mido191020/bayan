@@ -45,8 +45,9 @@ func ParseStyledLine(line string) ([]StyledRune, *StyleTable, *LinkTable) {
 				continue
 			}
 		}
-		// OSC sequence (\x1b]...\x1b\\ or \x1b]...\x07)
-		if line[i] == '\x1b' && i+1 < len(line) && line[i+1] == ']' {
+		// OSC sequence (\x1b]... or UTF-8 C1 OSC \xc2\x9d...)
+		if (line[i] == '\x1b' && i+1 < len(line) && line[i+1] == ']') ||
+			(line[i] == 0xC2 && i+1 < len(line) && line[i+1] == 0x9D) {
 			end := -1
 			stLen := 0
 			for j := i + 2; j < len(line); j++ {
@@ -60,24 +61,32 @@ func ParseStyledLine(line string) ([]StyledRune, *StyleTable, *LinkTable) {
 					stLen = 2
 					break
 				}
-			}
-			if end != -1 {
-				payload := line[i+2 : end]
-				if len(payload) >= 2 && payload[0] == '8' && payload[1] == ';' {
-					rest := payload[2:]
-					if semi := strings.IndexByte(rest, ';'); semi >= 0 {
-						params := rest[:semi]
-						uri := rest[semi+1:]
-						if uri == "" {
-							curLink = 0
-						} else {
-							curLink = lt.Intern(params, uri)
-						}
-					}
+				if line[j] == 0xC2 && j+1 < len(line) && line[j+1] == 0x9C {
+					end = j
+					stLen = 2
+					break
 				}
-				i = end + stLen
+			}
+			if end == -1 {
+				// Strip unterminated OSC sequences to EOL/EOF.
+				i = len(line)
 				continue
 			}
+			payload := line[i+2 : end]
+			if len(payload) >= 2 && payload[0] == '8' && payload[1] == ';' {
+				rest := payload[2:]
+				if semi := strings.IndexByte(rest, ';'); semi >= 0 {
+					params := rest[:semi]
+					uri := rest[semi+1:]
+					if uri == "" {
+						curLink = 0
+					} else {
+						curLink = lt.Intern(params, uri)
+					}
+				}
+			}
+			i = end + stLen
+			continue
 		}
 		// Decode next UTF-8 rune
 		r := rune(line[i])

@@ -41,3 +41,22 @@ func TestLogicalRingBuffer_ZeroCapNoPanic(t *testing.T) {
 		t.Fatalf("expected nil from zero-cap LastN, got %v", got)
 	}
 }
+
+func TestParseStyledLine_StripsUnterminatedAndC1OSC52(t *testing.T) {
+	cases := []string{
+		"hello \x1b]52;c;dGVzdA==",
+		"hello \x1b]52;c;dGVzdA==\xc2\x9c world",
+		"hello \xc2\x9d52;c;dGVzdA==\x07 world",
+		"hello \xc2\x9d52;c;dGVzdA==\xc2\x9c world",
+	}
+	for _, tc := range cases {
+		styled, _, _ := ParseStyledLine(tc)
+		var got strings.Builder
+		for _, sr := range styled {
+			got.WriteRune(sr.Rune)
+		}
+		if strings.Contains(got.String(), "52;c;") || strings.Contains(got.String(), "dGVzdA==") || strings.ContainsRune(got.String(), '\x1b') {
+			t.Fatalf("ParseStyledLine(%q) leaked OSC 52 payload: %q", tc, got.String())
+		}
+	}
+}

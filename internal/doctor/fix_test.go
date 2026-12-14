@@ -9,6 +9,8 @@ import (
 )
 
 func TestRun10Point_NotSetEnvVars(t *testing.T) {
+	t.Setenv("LC_ALL", "")
+	t.Setenv("LC_CTYPE", "")
 	t.Setenv("LANG", "")
 	t.Setenv("BAYAN_ACTIVE", "")
 	t.Setenv("NO_COLOR", "")
