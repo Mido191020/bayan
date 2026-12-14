@@ -75,7 +75,7 @@ Stock Windows Terminal uses `Cascadia Mono`, which omits Arabic Presentation For
 bayan doctor --fix
 ```
 
-This checks Windows Terminal and VS Code `settings.json`: when a `font` key exists, it asks `[y/N]` before appending `Courier New` as an Arabic fallback (leaving your English font unchanged), preserves JSONC comments, and saves a `settings.json.bayan.bak` backup. When an existing `settings.json` has no `font` key yet, `--fix` prints a JSON snippet for manual pasting without modifying the file or creating a backup.
+This checks Windows Terminal (`face`) and VS Code (`terminal.integrated.fontFamily`) `settings.json`: when a font key exists, it asks `[y/N]` before appending `Courier New` as an Arabic fallback (leaving your English font unchanged), preserves JSONC comments, and saves a `settings.json.bayan.bak` backup. When an existing `settings.json` has no font key yet, `--fix` prints a JSON snippet for manual pasting without modifying the file or creating a backup.
 
 ### 3. Pipe or Run
 
@@ -107,7 +107,7 @@ Most terminal Arabic/RTL workarounds reverse characters visually and emit Unicod
 Bayan is designed to stay accessible out of the box:
 - **Automatic detection on Windows:** Detects active screen readers via Windows accessibility APIs and automatically switches to logical-order passthrough.
 - **Explicit override:** Pass `--a11y` (or `--accessible`) or set `BAYAN_ACCESSIBLE=1` to force clean, logical-order UTF-8 output so screen readers pronounce Arabic and mixed Arabic/English text naturally.
-- **Security stays active:** Even in `--a11y` mode, Bayan continues stripping dangerous terminal escape injections (OSC 52 clipboard writes, Trojan Source `RLO`/`LRO` overrides, and invisible LLM prompt-injection tags).
+- **Security in `--a11y` mode:** In `render`, `last`, and `watch`, `--a11y` strips blocked OSC sequences (such as OSC 52 clipboard writes and color queries) while preserving clean, logical-order UTF-8; live `bayan run --a11y` uses direct passthrough for native screen-reader compatibility.
 
 ## RTL Language Support & Roadmap
 

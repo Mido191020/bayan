@@ -55,3 +55,29 @@ func TestStreamFastPath_4ByteEmojiUTF8Tail(t *testing.T) {
 		t.Fatalf("complete 4-byte emoji UTF-8 flagged as incomplete tail")
 	}
 }
+
+func TestRenderTable_PreservesWrappedCellLines(t *testing.T) {
+	md := "| ColA | ColB |\n|---|---|\n| alpha beta gamma delta | ok |"
+	out := RenderTerminalMarkdown(md, Options{Width: 28})
+	for _, token := range []string{"alpha", "beta", "gamma", "delta", "ok"} {
+		if !strings.Contains(out, token) {
+			t.Fatalf("wrapped table dropped %q:\n%s", token, out)
+		}
+	}
+	for _, line := range strings.Split(strings.TrimSuffix(out, "\n"), "\n") {
+		if w := VisibleWidth(line); w > 28 {
+			t.Fatalf("table row width %d > 28: %q", w, line)
+		}
+	}
+}
+
+func TestStripBlockedOSCs_NestedFragmentJoining(t *testing.T) {
+	in := "\x1b]5\x1b]10;?\x072;c;YQ==\x07ok"
+	got := stripBlockedOSCs(in)
+	if strings.Contains(got, "YQ==") || strings.Contains(got, "\x1b]52") {
+		t.Fatalf("nested OSC fragment-joining bypass: got %q", got)
+	}
+	if got != "ok" {
+		t.Fatalf("expected %q, got %q", "ok", got)
+	}
+}

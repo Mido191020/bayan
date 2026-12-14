@@ -357,10 +357,11 @@ func renderTerminalTable(rows []string, opts Options) []string {
 		DisableBiDi: opts.DisableBiDi,
 	}
 
-	rendered := make([][]string, len(parsed))
+	rendered := make([][][]string, len(parsed))
+	rowHeights := make([]int, len(parsed))
 	colWidths := make([]int, colCount)
 	for r, row := range parsed {
-		rendered[r] = make([]string, colCount)
+		rendered[r] = make([][]string, colCount)
 		for c := 0; c < colCount; c++ {
 			raw := ""
 			if c < len(row) {
@@ -368,42 +369,52 @@ func renderTerminalTable(rows []string, opts Options) []string {
 			}
 			dir := ClassifyDirection(raw)
 			laid := LayoutLines(raw, dir, cellOpts.Width, cellOpts)
-			cellText := ""
-			if len(laid) > 0 {
-				if opts.Width > 0 {
-					cellText = laid[0]
-				} else {
-					cellText = strings.Join(laid, " ")
-				}
+			if len(laid) == 0 {
+				laid = []string{""}
+			} else if opts.Width <= 0 && len(laid) > 1 {
+				laid = []string{strings.Join(laid, " ")}
 			}
-			rendered[r][c] = cellText
-			if w := VisibleWidth(cellText); w > colWidths[c] {
-				colWidths[c] = w
+			rendered[r][c] = laid
+			if len(laid) > rowHeights[r] {
+				rowHeights[r] = len(laid)
+			}
+			for _, cellLine := range laid {
+				if w := VisibleWidth(cellLine); w > colWidths[c] {
+					colWidths[c] = w
+				}
 			}
 		}
 	}
 
 	var out []string
 	for r, row := range rendered {
-		var parts []string
-		if hasArabic {
-			for c := colCount - 1; c >= 0; c-- {
-				cell := row[c]
-				pad := max(0, colWidths[c]-VisibleWidth(cell))
-				parts = append(parts, strings.Repeat(" ", pad)+cell)
+		for lineIdx := 0; lineIdx < rowHeights[r]; lineIdx++ {
+			var parts []string
+			if hasArabic {
+				for c := colCount - 1; c >= 0; c-- {
+					cell := ""
+					if lineIdx < len(row[c]) {
+						cell = row[c][lineIdx]
+					}
+					pad := max(0, colWidths[c]-VisibleWidth(cell))
+					parts = append(parts, strings.Repeat(" ", pad)+cell)
+				}
+			} else {
+				for c := 0; c < colCount; c++ {
+					cell := ""
+					if lineIdx < len(row[c]) {
+						cell = row[c][lineIdx]
+					}
+					pad := max(0, colWidths[c]-VisibleWidth(cell))
+					parts = append(parts, cell+strings.Repeat(" ", pad))
+				}
 			}
-		} else {
-			for c := 0; c < colCount; c++ {
-				cell := row[c]
-				pad := max(0, colWidths[c]-VisibleWidth(cell))
-				parts = append(parts, cell+strings.Repeat(" ", pad))
+			line := "| " + strings.Join(parts, " | ") + " |"
+			if hasArabic && opts.RightAlign {
+				line = padRightAligned(line, opts.Width)
 			}
+			out = append(out, line)
 		}
-		line := "| " + strings.Join(parts, " | ") + " |"
-		if hasArabic && opts.RightAlign {
-			line = padRightAligned(line, opts.Width)
-		}
-		out = append(out, line)
 		if r == 0 {
 			var sepParts []string
 			if hasArabic {
@@ -551,6 +562,17 @@ func hasProgressBar(line string) bool {
 }
 
 func stripBlockedOSCs(s string) string {
+	for pass := 0; pass < 4; pass++ {
+		next := stripBlockedOSCsOnce(s)
+		if next == s {
+			return next
+		}
+		s = next
+	}
+	return s
+}
+
+func stripBlockedOSCsOnce(s string) string {
 	var b strings.Builder
 	b.Grow(len(s))
 	for i := 0; i < len(s); {
@@ -558,7 +580,12 @@ func stripBlockedOSCs(s string) string {
 			(s[i] == 0xC2 && i+1 < len(s) && s[i+1] == 0x9D) {
 			end := -1
 			stLen := 0
+			hasNestedOSC := false
 			for j := i + 2; j < len(s); j++ {
+				if (s[j] == 0x1B && j+1 < len(s) && s[j+1] == ']') ||
+					(s[j] == 0xC2 && j+1 < len(s) && s[j+1] == 0x9D) {
+					hasNestedOSC = true
+				}
 				if s[j] == 0x07 || s[j] == 0x18 || s[j] == 0x1A {
 					end = j
 					stLen = 1
@@ -586,6 +613,11 @@ func stripBlockedOSCs(s string) string {
 				} else {
 					i = end + stLen
 				}
+				continue
+			}
+			if !hasNestedOSC {
+				b.WriteString(s[i : end+stLen])
+				i = end + stLen
 				continue
 			}
 		}
