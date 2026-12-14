@@ -5,14 +5,13 @@ on:
     tags:
       - "v*.*.*"
 
-permissions:
-  contents: write
-  id-token: write
-  attestations: write
-
 jobs:
   release:
     runs-on: windows-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -21,26 +20,18 @@ jobs:
         with:
           go-version: "1.24"
       - uses: sigstore/cosign-installer@v3
-      - name: Windows Authenticode Sign (Azure Trusted Signing / SignPath)
-        if: env.AZURE_CLIENT_ID != ''
-        uses: azure/trusted-signing-action@v0.5.0
-        with:
-          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
-          trusted-signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
-          certificate-profile-name: ${{ vars.AZURE_SIGNING_PROFILE }}
-          files-folder: dist
-          files-folder-filter: bayan.exe
       - uses: goreleaser/goreleaser-action@v6
         with:
           version: "~> v2"
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - name: Smoke & Checksums
+      - name: Smoke Test
         shell: bash
         run: |
           go build -o bayan_smoke.exe ./cmd/bayan
-          sha256sum *.zip *.tar.gz > checksums.txt || true
+          ./bayan_smoke.exe --version
+          rm -f bayan_smoke.exe
       - uses: actions/attest-build-provenance@v4
         with:
-          subject-path: "dist/*"
+          subject-path: "dist/*.zip,dist/*.tar.gz,dist/checksums.txt"

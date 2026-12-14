@@ -33,26 +33,39 @@ func (t *LinkTable) Intern(params, uri string) uint16 {
 	if uri == "" {
 		return 0
 	}
-	if !strings.Contains(params, "id=") {
-		t.next++
-		idParam := fmt.Sprintf("id=b%d", t.next)
-		if params == "" {
-			params = idParam
-		} else {
-			params = params + ":" + idParam
-		}
-	}
-	key := params + "\x00" + uri
-	if id, ok := t.index[key]; ok {
+	rawKey := params + "\x00" + uri
+	if id, ok := t.index[rawKey]; ok {
 		return id
 	}
 	if len(t.links) >= 65535 {
 		return 0
 	}
+	storedParams := params
+	if !hasOSC8IDParam(params) {
+		t.next++
+		idParam := fmt.Sprintf("id=b%d", t.next)
+		if storedParams == "" {
+			storedParams = idParam
+		} else {
+			storedParams = storedParams + ":" + idParam
+		}
+	}
 	id := uint16(len(t.links))
-	t.links = append(t.links, LinkEntry{Params: params, URI: uri})
-	t.index[key] = id
+	t.links = append(t.links, LinkEntry{Params: storedParams, URI: uri})
+	t.index[rawKey] = id
 	return id
+}
+
+func hasOSC8IDParam(params string) bool {
+	if params == "" {
+		return false
+	}
+	for _, part := range strings.Split(params, ":") {
+		if strings.HasPrefix(part, "id=") {
+			return true
+		}
+	}
+	return false
 }
 
 // Get returns the LinkEntry for a LinkID.

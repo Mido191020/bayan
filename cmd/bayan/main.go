@@ -417,11 +417,17 @@ func runRender(args []string) {
 			os.Exit(2)
 		}
 	} else {
-		if info, statErr := os.Stat(target); statErr == nil && info.Size() > maxRenderBytes {
+		f, openErr := os.Open(target)
+		if openErr != nil {
+			fmt.Fprintf(os.Stderr, "error reading input: %v\n", openErr)
+			os.Exit(1)
+		}
+		rawBytes, err = io.ReadAll(io.LimitReader(f, maxRenderBytes+1))
+		_ = f.Close()
+		if err == nil && len(rawBytes) > maxRenderBytes {
 			fmt.Fprintf(os.Stderr, "error: file %q exceeds %d MiB limit\n", target, maxRenderBytes/(1024*1024))
 			os.Exit(2)
 		}
-		rawBytes, err = os.ReadFile(target)
 	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error reading input: %v\n", err)

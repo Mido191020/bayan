@@ -4,7 +4,6 @@ project_name: bayan
 
 before:
   hooks:
-    - go mod tidy
     - go vet ./...
 
 builds:
@@ -17,7 +16,7 @@ builds:
       - -trimpath
       - -pgo=cmd/bayan/default.pgo
     ldflags:
-      - -s -w -X main.version={{.Version}}
+      - -s -w -X main.version={{.Tag}}
     goos:
       - windows
       - linux
@@ -31,11 +30,13 @@ builds:
 
 archives:
   - id: bayan-archive
-    format: tar.gz
+    formats:
+      - tar.gz
     format_overrides:
       - goos: windows
-        format: zip
-    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+        formats:
+          - zip
+    name_template: "{{ .ProjectName }}_{{ .Tag }}_{{ .Os }}_{{ .Arch }}"
 
 checksum:
   name_template: "checksums.txt"
@@ -59,7 +60,7 @@ scoops:
   - name: bayan
     repository:
       owner: Mido191020
-      name: scoop-bucket
+      name: scoop-bayan
     homepage: "https://github.com/Mido191020/bayan"
     description: "Pure Go Arabic/RTL Terminal & BiDi Filter"
     license: MIT
@@ -84,5 +85,3 @@ winget:
     homepage: "https://github.com/Mido191020/bayan"
     publisher_url: "https://github.com/Mido191020"
     skip_upload: "{{ if .IsSnapshot }}true{{ else }}false{{ end }}"
-    # Strict numeric tags only (e.g. 1.0.0)
-    tag: "{{ .Version }}"

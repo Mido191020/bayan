@@ -19,6 +19,8 @@ func RedactCapture(raw []byte) string {
 			b.WriteString("<CR>")
 		case c >= 0x20 && c <= 0x7E:
 			b.WriteByte('x')
+		case c >= 0x80:
+			b.WriteByte('x')
 		default:
 			fmt.Fprintf(&b, "\\x%02x", c)
 		}

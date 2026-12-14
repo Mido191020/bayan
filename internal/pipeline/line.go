@@ -2,6 +2,7 @@ package pipeline
 
 import (
 	"strings"
+	"unicode/utf8"
 
 	"github.com/Mido191020/bayan/pkg/bidi"
 	"github.com/Mido191020/bayan/pkg/shaper"
@@ -71,10 +72,9 @@ func ParseStyledLine(line string) ([]StyledRune, *StyleTable, *LinkTable) {
 		r := rune(line[i])
 		w := 1
 		if r >= 0x80 {
-			for _, rr := range line[i:] {
-				r = rr
-				w = len(string(rr))
-				break
+			r, w = utf8.DecodeRuneInString(line[i:])
+			if w <= 0 {
+				w = 1
 			}
 		}
 		out = append(out, StyledRune{

@@ -24,5 +24,8 @@ func Detect(flagA11y bool) Status {
 		st.Source = "env:BAYAN_A11Y"
 	}
 	detectPlatform(&st)
+	if st.Source == "" {
+		st.Source = "none"
+	}
 	return st
 }

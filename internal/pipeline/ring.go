@@ -65,5 +65,8 @@ func FormatOSC52(text string) string {
 // CopyLastOSC52 returns an OSC 52 sequence containing the last n logical lines.
 func (r *LogicalRingBuffer) CopyLastOSC52(n int) string {
 	lines := r.LastN(n)
+	if len(lines) == 0 {
+		return ""
+	}
 	return FormatOSC52(strings.Join(lines, "\n"))
 }

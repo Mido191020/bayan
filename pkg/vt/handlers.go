@@ -51,7 +51,8 @@ func (p *Parser) handleCSI(seq []byte, emit func(Action)) {
 
 func (p *Parser) handleOSC(seq []byte, emit func(Action)) {
 	// OSC 133;A/B/C/D — Shell Integration zone tracking
-	if bytes.HasPrefix(seq, []byte("133;")) && len(seq) >= 5 {
+	// OSC 133;A/B/C/D — Shell Integration semantic zone tracking
+	if bytes.HasPrefix(seq, []byte("133;")) && len(seq) >= 5 && (len(seq) == 5 || seq[5] == ';') {
 		switch seq[4] {
 		case 'A', 'B':
 			p.State.Zone = ZonePrompt
@@ -62,8 +63,8 @@ func (p *Parser) handleOSC(seq []byte, emit func(Action)) {
 		}
 	}
 
-	// OSC 11;? leak guard: suppress/do not emit raw background query leaks
-	if bytes.Equal(seq, []byte("11;?")) {
+	// OSC 10/11/12;? leak guard: suppress/do not emit raw color query leaks
+	if isColorQueryOSC(seq) {
 		return
 	}
 
@@ -78,6 +79,19 @@ func (p *Parser) handleOSC(seq []byte, emit func(Action)) {
 	if emit != nil {
 		emit(Action{Type: ActionOSC, Data: seq})
 	}
+}
+
+// isColorQueryOSC detects OSC 10/11/12 color queries (including leading zeros or extra params).
+func isColorQueryOSC(seq []byte) bool {
+	trimmed := bytes.TrimLeft(seq, "0")
+	for _, prefix := range [][]byte{[]byte("10;?"), []byte("11;?"), []byte("12;?")} {
+		if bytes.HasPrefix(trimmed, prefix) {
+			if len(trimmed) == len(prefix) || trimmed[len(prefix)] == ';' || trimmed[len(prefix)] == ' ' {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // IsKittyCSIu reports whether a stdin CSI sequence is a Kitty keyboard protocol

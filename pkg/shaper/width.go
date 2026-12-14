@@ -63,6 +63,8 @@ func isWideRune(r rune) bool {
 	}
 	return (r >= 0x1100 && r <= 0x115F) ||
 		r == 0x2329 || r == 0x232A ||
+		(r >= 0x2600 && r <= 0x27BF) ||
+		r == 0x2B50 ||
 		(r >= 0x2E80 && r <= 0x303E) ||
 		(r >= 0x3040 && r <= 0xA4CF) ||
 		(r >= 0xAC00 && r <= 0xD7A3) ||
@@ -71,8 +73,10 @@ func isWideRune(r rune) bool {
 		(r >= 0xFE30 && r <= 0xFE6F) ||
 		(r >= 0xFF01 && r <= 0xFF60) ||
 		(r >= 0xFFE0 && r <= 0xFFE6) ||
+		(r >= 0x1F1E6 && r <= 0x1F1FF) ||
 		(r >= 0x1F300 && r <= 0x1F64F) ||
 		(r >= 0x1F680 && r <= 0x1F6FF) ||
+		(r >= 0x1F7E0 && r <= 0x1F7EB) ||
 		(r >= 0x1F900 && r <= 0x1FAFF) ||
 		(r >= 0x20000 && r <= 0x2FFFD) ||
 		(r >= 0x30000 && r <= 0x3FFFD)

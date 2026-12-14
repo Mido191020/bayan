@@ -73,6 +73,9 @@ func (p *Parser) IsASCIIFastPath(chunk []byte) bool {
 // Feed processes a chunk of bytes and invokes emit for each parsed action.
 // For pure ASCII chunks in ground state, it avoids UTF-8 decoding and allocations.
 func (p *Parser) Feed(chunk []byte, emit func(Action)) {
+	if p.nowFn == nil {
+		p.nowFn = time.Now
+	}
 	if p.State.SyncActive && !p.State.SyncDeadline.IsZero() && p.nowFn().After(p.State.SyncDeadline) {
 		p.FlushSync(emit)
 	}

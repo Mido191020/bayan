@@ -175,7 +175,7 @@ func applyN0(runes []rune, classes []BidiClass, seq runSequence) {
 		kind, pairRune := BracketOf(runes[p])
 		if kind == BracketOpen {
 			if stackLen >= bpaMaxStack {
-				break
+				return
 			}
 			stack[stackLen] = bracketEntry{seqPos: i, pair: pairRune}
 			stackLen++

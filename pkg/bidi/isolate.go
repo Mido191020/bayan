@@ -59,6 +59,9 @@ func FindTechSpans(runes []rune) [][2]int {
 			for j < n && !unicode.IsSpace(runes[j]) {
 				j++
 			}
+			for j > i && isTrailingPunct(runes[j-1]) {
+				j--
+			}
 			spans = append(spans, [2]int{i, j})
 			i = j
 			continue
@@ -70,13 +73,17 @@ func FindTechSpans(runes []rune) [][2]int {
 			for j < n && !unicode.IsSpace(runes[j]) {
 				j++
 			}
+			for j > i+3 && isTrailingPunct(runes[j-1]) {
+				j--
+			}
 			spans = append(spans, [2]int{i, j})
 			i = j
 			continue
 		}
 
-		// 5. CLI flag: --flag or -f (at start or after whitespace)
-		if (i == 0 || unicode.IsSpace(runes[i-1])) && runes[i] == '-' && i+1 < n && (runes[i+1] == '-' || isASCIILetter(runes[i+1])) {
+		// 5. CLI flag: --flag or -f (at start or after whitespace; exclude bare "--")
+		if (i == 0 || unicode.IsSpace(runes[i-1])) && runes[i] == '-' && i+1 < n &&
+			(isASCIILetter(runes[i+1]) || (runes[i+1] == '-' && i+2 < n && !unicode.IsSpace(runes[i+2]))) {
 			j := i + 1
 			for j < n && !unicode.IsSpace(runes[j]) {
 				j++
@@ -89,6 +96,14 @@ func FindTechSpans(runes []rune) [][2]int {
 		i++
 	}
 	return spans
+}
+
+func isTrailingPunct(r rune) bool {
+	switch r {
+	case '.', ',', ';', ':', ')', ']', '}', '!', '?':
+		return true
+	}
+	return false
 }
 
 func hasPrefixRunes(r []rune, prefix string) bool {
