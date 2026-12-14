@@ -67,9 +67,8 @@ func (t *LinkTable) Intern(params, uri string) uint16 {
 }
 
 func hasControlByte(s string) bool {
-	for i := 0; i < len(s); i++ {
-		b := s[i]
-		if b < 0x20 || b == 0x7F || (b >= 0x80 && b <= 0x9F) {
+	for _, r := range s {
+		if r < 0x20 || r == 0x7F || (r >= 0x80 && r <= 0x9F) {
 			return true
 		}
 	}

@@ -16,3 +16,11 @@ func TestForClipboard_StripsCR_C1_ISO2022_AndTrimOrder(t *testing.T) {
 		t.Fatalf("TrimRight ran before stripping RLO: %q", got)
 	}
 }
+
+func TestSanitizeClipboard_PreservesArabicSemicolon(t *testing.T) {
+	in := "مرحبا؛ كيف حالك؟"
+	got := ForClipboard(in, false)
+	if got != in {
+		t.Fatalf("ForClipboard(%q) = %q, want %q", in, got, in)
+	}
+}

@@ -343,7 +343,10 @@ func renderTerminalTable(rows []string, opts Options) []string {
 	}
 
 	// Render each cell individually without overflowing opts.Width.
-	cellW := max(4, (opts.Width-colCount-1)/colCount)
+	cellW := (opts.Width - 3*colCount - 1) / colCount
+	if cellW < 1 {
+		cellW = 1
+	}
 	if opts.Width <= 0 {
 		cellW = 16
 	}
@@ -549,7 +552,7 @@ func stripBlockedOSCs(s string) string {
 			end := -1
 			stLen := 0
 			for j := i + 2; j < len(s); j++ {
-				if s[j] == 0x07 {
+				if s[j] == 0x07 || s[j] == 0x18 || s[j] == 0x1A {
 					end = j
 					stLen = 1
 					break

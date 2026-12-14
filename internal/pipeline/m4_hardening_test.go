@@ -60,3 +60,22 @@ func TestParseStyledLine_StripsUnterminatedAndC1OSC52(t *testing.T) {
 		}
 	}
 }
+
+func TestLinkTable_AllowsUnicodeUTF8With0x85ContinuationByte(t *testing.T) {
+	lt := NewLinkTable()
+	// U+0405 (Cyrillic Dze) is 0xD0 0x85; Arabic U+0645 is 0xD9 0x85
+	id := lt.Intern("", "https://example.com/م")
+	if id == 0 {
+		t.Fatalf("expected non-zero LinkID for valid UTF-8 URL containing 0x85 continuation byte")
+	}
+}
+
+func TestParseStyledLine_MidResetAndUnterminatedCSI(t *testing.T) {
+	styled, st, _ := ParseStyledLine("\x1b[31;0;1mA\x1b[38;2;1;2")
+	if len(styled) != 1 || styled[0].Rune != 'A' {
+		t.Fatalf("expected only 'A' (unterminated CSI stripped), got %+v", styled)
+	}
+	if got := st.Get(styled[0].StyleID); got != "\x1b[1m" {
+		t.Fatalf("mid-sequence reset style = %q, want %q", got, "\x1b[1m")
+	}
+}

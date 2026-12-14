@@ -70,7 +70,11 @@ const maxOSC52RawBytes = 75000
 // FormatOSC52 encodes text as an OSC 52 clipboard sequence (\x1b]52;c;<b64>\x07).
 func FormatOSC52(text string) string {
 	if len(text) > maxOSC52RawBytes {
-		text = string(ApplyLineCeiling([]byte(text[:maxOSC52RawBytes])))
+		cut := maxOSC52RawBytes
+		for cut > 0 && (text[cut]&0xC0) == 0x80 {
+			cut--
+		}
+		text = text[:cut]
 	}
 	b64 := base64.StdEncoding.EncodeToString([]byte(text))
 	return "\x1b]52;c;" + b64 + "\x07"

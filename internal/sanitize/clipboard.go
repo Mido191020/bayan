@@ -1,6 +1,9 @@
 package sanitize
 
-import "strings"
+import (
+	"strings"
+	"unicode/utf8"
+)
 
 // presentationToLogical maps Arabic Presentation Forms-A/B back to canonical
 // U+0600-U+06FF logical Unicode strings so clipboard exports never leak
@@ -141,6 +144,15 @@ func stripANSI(s string) string {
 	b.Grow(len(s))
 	n := len(s)
 	for i := 0; i < n; {
+		// Preserve valid multi-byte UTF-8 runes (e.g. Arabic semicolon '؛' 0xD8 0x9B)
+		// before checking raw 8-bit C1 bytes, except UTF-8 C1 CSI (\xC2\x9B).
+		if s[i] >= 0x80 && !(s[i] == 0xC2 && i+1 < n && s[i+1] == 0x9B) {
+			if r, w := utf8.DecodeRuneInString(s[i:]); r != utf8.RuneError && w > 1 {
+				b.WriteString(s[i : i+w])
+				i += w
+				continue
+			}
+		}
 		// 8-bit C1 CSI (0x9B) or UTF-8 C1 CSI (\xC2\x9B)
 		if s[i] == 0x9B || (s[i] == 0xC2 && i+1 < n && s[i+1] == 0x9B) {
 			j := i + 1

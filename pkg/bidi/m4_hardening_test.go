@@ -2,6 +2,7 @@ package bidi
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -59,4 +60,17 @@ func stringContains(s, sub string) bool {
 		}
 	}
 	return false
+}
+
+func TestReorderIndices_MultiParagraphRTLPreservesParagraphOrder(t *testing.T) {
+	runes := []rune("أب\nجد")
+	order := ReorderIndices(runes, Options{})
+	var got strings.Builder
+	for _, idx := range order {
+		got.WriteRune(runes[idx])
+	}
+	want := "بأ\nدج"
+	if got.String() != want {
+		t.Fatalf("multi-paragraph RTL reorder = %q, want %q", got.String(), want)
+	}
 }

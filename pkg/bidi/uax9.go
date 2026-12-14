@@ -48,7 +48,23 @@ func ReorderIndices(runes []rune, opts Options) []int {
 		return reorderWithIsolates(runes, opts)
 	}
 	levels, _ := ResolveLevels(runes, opts.BaseDir)
-	return reorderL2(levels)
+	order := make([]int, 0, n)
+	pStart := 0
+	for i := 0; i <= n; i++ {
+		if i == n || ClassOf(runes[i]) == ClassB {
+			if i > pStart {
+				subOrder := reorderL2(levels[pStart:i])
+				for _, idx := range subOrder {
+					order = append(order, pStart+idx)
+				}
+			}
+			if i < n {
+				order = append(order, i)
+			}
+			pStart = i + 1
+		}
+	}
+	return order
 }
 
 // ApplyL4Mirroring applies UAX #9 Rule L4: mirrors characters with a

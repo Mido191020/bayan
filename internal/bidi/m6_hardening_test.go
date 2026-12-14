@@ -36,3 +36,11 @@ func TestRenderTerminalMarkdown_DisableBiDi_StripsUnterminatedAndC1OSC52(t *test
 		}
 	}
 }
+
+func TestRenderTerminalMarkdown_DisableBiDi_StripsCANSubSmuggledOSC52(t *testing.T) {
+	in := "\x1b]0;ok\x18\x1b]52;c;dGVzdA==\x07"
+	got := RenderTerminalMarkdown(in, Options{DisableBiDi: true})
+	if strings.Contains(got, "52;c;") || strings.Contains(got, "dGVzdA==") {
+		t.Fatalf("CAN-aborted OSC smuggled OSC 52: %q", got)
+	}
+}

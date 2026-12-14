@@ -31,19 +31,35 @@ func ParseStyledLine(line string) ([]StyledRune, *StyleTable, *LinkTable) {
 				if line[j] == 'm' {
 					body := seq[2 : len(seq)-1]
 					if body == "" || body == "0" {
-						curSGR = nil
+						curSGR = curSGR[:0]
 						curStyle = 0
-					} else if strings.HasPrefix(body, "0;") {
-						curSGR = []string{body[2:]}
-						curStyle = st.Intern("\x1b[" + body[2:] + "m")
 					} else {
-						curSGR = append(curSGR, body)
-						curStyle = st.Intern("\x1b[" + strings.Join(curSGR, ";") + "m")
+						parts := strings.Split(body, ";")
+						for _, p := range parts {
+							if p == "" || p == "0" {
+								curSGR = curSGR[:0]
+							} else {
+								if len(curSGR) >= 16 {
+									copy(curSGR, curSGR[1:])
+									curSGR[15] = p
+								} else {
+									curSGR = append(curSGR, p)
+								}
+							}
+						}
+						if len(curSGR) == 0 {
+							curStyle = 0
+						} else {
+							curStyle = st.Intern("\x1b[" + strings.Join(curSGR, ";") + "m")
+						}
 					}
 				}
 				i = j + 1
 				continue
 			}
+			// Strip unterminated CSI sequence to EOL.
+			i = len(line)
+			continue
 		}
 		// OSC sequence (\x1b]... or UTF-8 C1 OSC \xc2\x9d...)
 		if (line[i] == '\x1b' && i+1 < len(line) && line[i+1] == ']') ||

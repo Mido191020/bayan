@@ -35,7 +35,11 @@ func runDoctorWithIO(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintf(stderr, "doctor --fix error: %v\n", err)
 			return 1
 		}
-		fmt.Fprintln(stdout, "doctor --fix complete. Re-running diagnostics:")
+		if *jsonOut {
+			fmt.Fprintln(stderr, "doctor --fix complete. Re-running diagnostics:")
+		} else {
+			fmt.Fprintln(stdout, "doctor --fix complete. Re-running diagnostics:")
+		}
 	}
 
 	rep := doctor.Run10Point(*lang, "")

@@ -15,7 +15,13 @@ func runRecord(args []string) {
 	if len(args) == 0 || args[0] == "-" {
 		raw, err = io.ReadAll(io.LimitReader(os.Stdin, maxRedactCaptureBytes))
 	} else {
-		raw, err = os.ReadFile(args[0])
+		f, openErr := os.Open(args[0])
+		if openErr != nil {
+			err = openErr
+		} else {
+			defer f.Close()
+			raw, err = io.ReadAll(io.LimitReader(f, maxRedactCaptureBytes))
+		}
 	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "record: %v\n", err)

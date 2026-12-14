@@ -148,10 +148,24 @@ func extractBidiFlags(args []string) (bidiMode string, accessible bool, rest []s
 			accessible = true
 		case strings.HasPrefix(a, "--accessible="):
 			val := strings.TrimPrefix(a, "--accessible=")
-			accessible = val == "" || val == "1" || strings.EqualFold(val, "true")
+			if val == "" || val == "1" || strings.EqualFold(val, "true") {
+				accessible = true
+			} else if val == "0" || strings.EqualFold(val, "false") {
+				accessible = false
+			} else {
+				fmt.Fprintf(os.Stderr, "invalid --accessible value %q\n", val)
+				os.Exit(2)
+			}
 		case strings.HasPrefix(a, "--a11y="):
 			val := strings.TrimPrefix(a, "--a11y=")
-			accessible = val == "" || val == "1" || strings.EqualFold(val, "true")
+			if val == "" || val == "1" || strings.EqualFold(val, "true") {
+				accessible = true
+			} else if val == "0" || strings.EqualFold(val, "false") {
+				accessible = false
+			} else {
+				fmt.Fprintf(os.Stderr, "invalid --a11y value %q\n", val)
+				os.Exit(2)
+			}
 		case a == "--bidi-mode":
 			if i+1 >= len(args) {
 				fmt.Fprintln(os.Stderr, "bayan: --bidi-mode requires a value (auto, force, or off)")
@@ -558,11 +572,17 @@ func renderPipeLine(line string, opts bidi.Options) string {
 	if opts.DisableBiDi {
 		return bidi.RenderTerminalMarkdown(line, opts)
 	}
+	if bidi.IsAlreadyTerminalShaped(line) {
+		return line
+	}
 	styled, styles, links := pipeline.ParseStyledLine(line)
 	if len(styled) == 0 {
 		return ""
 	}
-	return pipeline.ProcessStyledLine(styled, styles, pkgbidi.Options{}, links)
+	return pipeline.ProcessStyledLine(styled, styles, pkgbidi.Options{
+		IsolateTech: true,
+		UseBarriers: true,
+	}, links)
 }
 
 func buildRenderOpts(widthFlag int, raw, noColor bool) bidi.Options {
