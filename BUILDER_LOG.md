@@ -89,3 +89,16 @@ This log records every milestone (M0–M7) completed in `C:\dev\bayan-builder`, 
   - `internal/term/osc52.go` & `console_other.go`: Lowered `MaxOSC52RawBytes` to `74991` (wire length `99,997 <= 100,000`); clamped `COLUMNS`/`LINES` to `1..1000`.
   - `docs/architecture/ARCHITECTURE.md` & `SECURITY.md`: Updated package map (`stdlib ioctl`, `cmd/bayan/init.go`, `test/vtharness/`) and supported versions (`1.0.x`, `0.4.x`).
 - **Verification:** `CGO_ENABLED=1 go test -race -count=1 -p 1 ./internal/agy ./internal/tui ./internal/bidi ./internal/term` — all 4 packages passed.
+
+---
+## Milestone M7 — Full End-to-End Verification Suite
+- **Timestamp:** 2026-12-14T19:46:30+02:00
+- **Branch:** `fix/v1-hardening`
+- **Verification Commands Run & Passed (0 failures):**
+  1. `gofmt -l .` — clean (empty output)
+  2. `CGO_ENABLED=0 go vet ./...` — passed
+  3. `CGO_ENABLED=1 go test -race -count=1 -p 1 ./...` — all 15 packages passed
+  4. `(cd test/vtharness && CGO_ENABLED=1 go test -race -count=1 ./...)` — passed
+  5. `CGO_ENABLED=0 go build -ldflags="-s -w" -o bayan_m7_test.exe ./cmd/bayan` — built cleanly; `bayan --version`, `demo --width 70`, `record -`, `doctor --json` (exit 0) all passed; temp binary deleted
+  6. `powershell -NoProfile -File .\scripts\manual_matrix_check.ps1` — passed end-to-end
+- **Safety:** `C:\dev\bayan` untouched (`main`/`docs/v1-cleanup-readme` preserved); PR #7 pushed on `docs/v1-cleanup-readme` (kept open); PR #8 untouched.
