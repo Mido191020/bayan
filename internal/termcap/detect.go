@@ -88,6 +88,9 @@ func detectAuto() (bool, string) {
 	if os.Getenv("KONSOLE_VERSION") != "" {
 		return false, "konsole"
 	}
+	if strings.EqualFold(strings.TrimSpace(os.Getenv("TERM_PROGRAM")), "mintty") {
+		return false, "mintty-native-bidi"
+	}
 
 	// Known terminals requiring bayan BiDi transformation.
 	if os.Getenv("WT_SESSION") != "" {
@@ -101,6 +104,9 @@ func detectAuto() (bool, string) {
 	}
 	if os.Getenv("ALACRITTY_WINDOW_ID") != "" || os.Getenv("ALACRITTY_SOCKET") != "" {
 		return true, "alacritty"
+	}
+	if os.Getenv("WEZTERM_PANE") != "" || os.Getenv("WEZTERM_EXECUTABLE") != "" {
+		return true, "wezterm"
 	}
 	switch strings.ToLower(strings.TrimSpace(os.Getenv("TERM_PROGRAM"))) {
 	case "vscode", "wezterm", "iterm.app", "iterm2", "ghostty", "alacritty", "kitty":

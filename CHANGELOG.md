@@ -24,6 +24,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Diagnostics, 2D VT Oracle & Fuzz CI (`M4`):**
   - `bayan doctor` (`internal/doctor/`) with pure-Go OpenType `cmap`/`post`/`hmtx`/`name` font parser, Windows Terminal `settings.json` checks, codepage/ConPTY checks, and `[A]`/`[B]` visual calibration.
   - Isolated nested `test/vtharness/` 2D VT cell-grid golden oracle (`charmbracelet/x/vt`) and expanded fuzz smoke tests in `.github/workflows/ci.yml`.
+- **100-Case Real-World Corpus, 1,000-Case Stress Harness & Live ConPTY Batch Tests (`M7`):**
+  - Added `internal/bidi/testdata/adversarial_100.json` + `internal/bidi/adversarial_100_test.go` (`T001`–`T100` across 10 categories) verifying `RenderTerminalMarkdown`, `StreamFilter` (1-byte chunking), `TransformANSILine` idempotence, and `sanitize.ForClipboard`.
+  - Added deterministic seeded (`20261213`) 1,000-case stress harness (`internal/bidi/stress_1000_test.go`) and live Windows ConPTY `pwsh` batch stress tests (`internal/pty/stress_conpty_windows_test.go`).
+
+### Fixed
+- **CLI & Markdown Structured Rendering (`M6` / `M7`):**
+  - Validated `--bidi-mode`, `--width`, `-n`, and `--conversation` before reading `os.Stdin` or loading files/sessions across all subcommands (`render`, `last`, `watch`, `run`, `agy`), failing fast with exit code `2`.
+  - Wired `TransformStructuredLine` into `RenderTerminalMarkdown` (`internal/bidi/terminal.go`) so `git diff` hunks, tree views (`├──`/`└──`), and progress bars (`███░░░ 45%`, `[=====> ]`) stay line-preserved and LTR-pinned.
+  - Fixed longest-match technical token locking (`SELECT COUNT(*) FROM users;`), percentage token locking (`75%`), and quoted RTL direction classification inside LTR sentences (`Error: "..." at 42`) in `internal/bidi/bidi.go`.
+  - Blocked oversized OSC 52 clipboard bypasses (`internal/bidi`) and adjusted `-race` DoS budget (`internal/bidi`).
 
 ## [0.3.1] - 2026-12-13
 

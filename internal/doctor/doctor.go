@@ -93,70 +93,49 @@ func Run(w io.Writer) int {
 	}
 
 	// 3. Windows Terminal settings.json & Font cmap inspection
-	if settingsPath := findWTSettingsPath(); settingsPath != "" {
+	for _, settingsPath := range findWTSettingsPaths() {
 		const maxSettingsBytes = 2 * 1024 * 1024
-		if info, err := os.Stat(settingsPath); err == nil && info.Size() <= maxSettingsBytes {
-			if raw, err := os.ReadFile(settingsPath); err == nil {
-				if cfg, err := ParseWTSettings(raw); err == nil {
-					face, wtFindings := CheckWTSettings(cfg)
-					findings = append(findings, wtFindings...)
-					findings = append(findings, Finding{
-						Code:     "WT_FONT_FACE",
-						Severity: SeverityInfo,
-						Message:  fmt.Sprintf("Active Windows Terminal font: %q (from %s)", face, settingsPath),
-					})
-					if fontPath := findFontFile(face); fontPath != "" {
-						const maxFontBytes = 64 * 1024 * 1024
-						if fiStat, statErr := os.Stat(fontPath); statErr == nil && fiStat.Size() <= maxFontBytes {
-							if fData, err := os.ReadFile(fontPath); err == nil {
-								if fi, err := ParseFont(fData); err == nil {
-									fFindings := AnalyzeFont(fi)
-									if len(fFindings) == 0 {
-										findings = append(findings, Finding{
-											Code:     "FONT_OK",
-											Severity: SeverityOK,
-											Message:  fmt.Sprintf("Font %q (%s) supports monospace Arabic + Presentation Forms-B + Lam-Alef.", face, filepath.Base(fontPath)),
-										})
-									} else {
-										findings = append(findings, fFindings...)
-									}
-								} else {
-									findings = append(findings, Finding{
-										Code:     "FONT_UNREADABLE",
-										Severity: SeverityWarn,
-										Message:  fmt.Sprintf("Could not parse font %q (%s): %v", face, filepath.Base(fontPath), err),
-									})
-								}
-							} else {
-								findings = append(findings, Finding{
-									Code:     "FONT_UNREADABLE",
-									Severity: SeverityWarn,
-									Message:  fmt.Sprintf("Could not read font %q (%s): %v", face, fontPath, err),
-								})
-							}
-						} else {
-							findings = append(findings, Finding{
-								Code:     "FONT_UNREADABLE",
-								Severity: SeverityWarn,
-								Message:  fmt.Sprintf("Font %q (%s) could not be stat'd or exceeds 64 MiB.", face, fontPath),
-							})
-						}
-					} else {
-						findings = append(findings, Finding{
-							Code:     "FONT_NOT_FOUND",
-							Severity: SeverityWarn,
-							Message:  fmt.Sprintf("Font file for %q was not found in Windows Fonts directories (may be an MSIX/Store-packaged font such as WindowsApps Cascadia Mono).", face),
-						})
-					}
-				} else {
-					findings = append(findings, Finding{
-						Code:     "WT_SETTINGS_PARSE_ERR",
-						Severity: SeverityWarn,
-						Message:  fmt.Sprintf("Could not parse Windows Terminal settings.json (%s): %v", settingsPath, err),
-					})
-				}
-			}
+		info, err := os.Stat(settingsPath)
+		if err != nil || info.Size() > maxSettingsBytes {
+			continue
 		}
+		raw, err := os.ReadFile(settingsPath)
+		if err != nil {
+			continue
+		}
+		cfg, err := ParseWTSettings(raw)
+		if err != nil {
+			findings = append(findings, Finding{
+				Code:     "WT_SETTINGS_PARSE_ERR",
+				Severity: SeverityWarn,
+				Message:  fmt.Sprintf("Could not parse Windows Terminal settings.json (%s): %v", settingsPath, err),
+			})
+			continue
+		}
+		face, wtFindings := CheckWTSettings(cfg)
+		findings = append(findings, wtFindings...)
+		findings = append(findings, Finding{
+			Code:     "WT_FONT_FACE",
+			Severity: SeverityInfo,
+			Message:  fmt.Sprintf("Active Windows Terminal font: %q (from %s)", face, settingsPath),
+		})
+		fontFindings := inspectFontFaces(face, loadFontFromDisk)
+		findings = append(findings, fontFindings...)
+		if needsWTFontFix(face, fontFindings) {
+			findings = append(findings, Finding{
+				Code:     "WT_FONT_FIX_HINT",
+				Severity: SeverityInfo,
+				Message:  `Zero-download Windows Terminal fix: "font": { "face": "Cascadia Mono, Courier New" }`,
+			})
+		}
+	}
+
+	if strings.EqualFold(strings.TrimSpace(os.Getenv("TERM_PROGRAM")), "vscode") {
+		findings = append(findings, Finding{
+			Code:     "VSCODE_FONT_HINT",
+			Severity: SeverityInfo,
+			Message:  `VS Code integrated terminal fix: "terminal.integrated.fontFamily": "'Cascadia Mono', 'Courier New', monospace"`,
+		})
 	}
 
 	exitCode := 0
@@ -177,22 +156,167 @@ func Run(w io.Writer) int {
 	return exitCode
 }
 
-func findWTSettingsPath() string {
-	local := os.Getenv("LOCALAPPDATA")
-	if local == "" {
-		return ""
+func wtSettingsCandidates(localAppData string) []string {
+	if localAppData == "" {
+		return nil
 	}
-	candidates := []string{
-		filepath.Join(local, "Packages", "Microsoft.WindowsTerminal_8wekyb3d8bbwe", "LocalState", "settings.json"),
-		filepath.Join(local, "Packages", "Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe", "LocalState", "settings.json"),
-		filepath.Join(local, "Microsoft", "Windows Terminal", "settings.json"),
+	return []string{
+		filepath.Join(localAppData, "Packages", "Microsoft.WindowsTerminal_8wekyb3d8bbwe", "LocalState", "settings.json"),
+		filepath.Join(localAppData, "Packages", "Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe", "LocalState", "settings.json"),
+		filepath.Join(localAppData, "Microsoft", "Windows Terminal", "settings.json"),
 	}
-	for _, c := range candidates {
+}
+
+func findWTSettingsPaths() []string {
+	var found []string
+	for _, c := range wtSettingsCandidates(os.Getenv("LOCALAPPDATA")) {
 		if _, err := os.Stat(c); err == nil {
-			return c
+			found = append(found, c)
 		}
 	}
-	return ""
+	return found
+}
+
+func parseFontFaces(face string) []string {
+	parts := strings.Split(face, ",")
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		trimmed := strings.Trim(strings.TrimSpace(p), `"'`)
+		trimmed = strings.TrimSpace(trimmed)
+		if trimmed != "" {
+			out = append(out, trimmed)
+		}
+	}
+	return out
+}
+
+func loadFontFromDisk(face string) (*FontInfo, string, error) {
+	fontPath := findFontFile(face)
+	if fontPath == "" {
+		return nil, "", nil
+	}
+	const maxFontBytes = 64 * 1024 * 1024
+	fiStat, err := os.Stat(fontPath)
+	if err != nil || fiStat.Size() > maxFontBytes {
+		return nil, fontPath, fmt.Errorf("could not be stat'd or exceeds 64 MiB")
+	}
+	fData, err := os.ReadFile(fontPath)
+	if err != nil {
+		return nil, fontPath, err
+	}
+	fi, err := ParseFont(fData)
+	if err != nil {
+		return nil, fontPath, err
+	}
+	return fi, fontPath, nil
+}
+
+func inspectFontFaces(face string, loader func(string) (*FontInfo, string, error)) []Finding {
+	faces := parseFontFaces(face)
+	if len(faces) == 0 {
+		return nil
+	}
+	var parsed []*FontInfo
+	var sources []string
+	var loadErrs []Finding
+	for _, f := range faces {
+		fi, fontPath, err := loader(f)
+		if err != nil {
+			loadErrs = append(loadErrs, Finding{
+				Code:     "FONT_UNREADABLE",
+				Severity: SeverityWarn,
+				Message:  fmt.Sprintf("Could not read/parse font %q (%s): %v", f, filepath.Base(fontPath), err),
+			})
+			continue
+		}
+		if fi == nil {
+			continue
+		}
+		parsed = append(parsed, fi)
+		if fontPath != "" {
+			sources = append(sources, filepath.Base(fontPath))
+		} else if fi.FamilyName != "" {
+			sources = append(sources, fi.FamilyName)
+		} else {
+			sources = append(sources, f)
+		}
+	}
+
+	if len(parsed) == 0 {
+		if len(loadErrs) > 0 {
+			return loadErrs
+		}
+		return []Finding{{
+			Code:     "FONT_NOT_FOUND",
+			Severity: SeverityWarn,
+			Message:  fmt.Sprintf("Font file for %q was not found in Windows Fonts directories (may be an MSIX/Store-packaged font such as WindowsApps Cascadia Mono).", face),
+		}}
+	}
+
+	if len(parsed) == 1 {
+		fFindings := AnalyzeFont(parsed[0])
+		if len(fFindings) == 0 {
+			return []Finding{{
+				Code:     "FONT_OK",
+				Severity: SeverityOK,
+				Message:  fmt.Sprintf("Font %q (%s) supports monospace Arabic + Presentation Forms-B + Lam-Alef.", face, sources[0]),
+			}}
+		}
+		return fFindings
+	}
+
+	// Evaluate the union of glyph coverage across the fallback chain (WT 1.21+).
+	var fFindings []Finding
+	allFixed := true
+	for _, fi := range parsed {
+		if !fi.IsFixedPitch {
+			allFixed = false
+		}
+		if strings.Contains(strings.ToLower(fi.FamilyName), "nerd font") {
+			if major, ok := parseMajorVersion(fi.Version); ok && major < 3 {
+				fFindings = append(fFindings, Finding{
+					Code:     "FONT_NERD_V2_COLLISION",
+					Severity: SeverityError,
+					Message:  fmt.Sprintf("Legacy Nerd Font v%d detected (%q); MDI icons overwrite U+FB50-U+FDFF and corrupt Persian letters. Upgrade to Nerd Fonts v3.0.0+.", major, fi.FamilyName),
+				})
+			}
+		}
+	}
+	union := &FontInfo{
+		FamilyName:   face,
+		IsFixedPitch: allFixed,
+		HasRune: func(r rune) bool {
+			for _, fi := range parsed {
+				if fi.HasRune != nil && fi.HasRune(r) {
+					return true
+				}
+			}
+			return false
+		},
+	}
+	fFindings = append(fFindings, AnalyzeFont(union)...)
+	if len(fFindings) == 0 {
+		return []Finding{{
+			Code:     "FONT_OK",
+			Severity: SeverityOK,
+			Message:  fmt.Sprintf("Font %q (%s) supports monospace Arabic + Presentation Forms-B + Lam-Alef.", face, strings.Join(sources, ", ")),
+		}}
+	}
+	return fFindings
+}
+
+func needsWTFontFix(face string, fontFindings []Finding) bool {
+	for _, f := range fontFindings {
+		switch f.Code {
+		case "FONT_MISSING_FORMS_B", "FONT_NO_ARABIC_CMAP", "FONT_MISSING_LAM_ALEF":
+			return true
+		case "FONT_NOT_FOUND":
+			if strings.Contains(strings.ToLower(face), "cascadia") && !strings.Contains(face, ",") {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func findFontFile(face string) string {

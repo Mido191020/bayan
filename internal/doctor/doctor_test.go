@@ -3,6 +3,9 @@ package doctor
 import (
 	"bytes"
 	"encoding/binary"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"unicode/utf16"
 )
@@ -192,4 +195,92 @@ func TestWTSettingsCheckAndDoctorOutput(t *testing.T) {
 	if !bytes.Contains(out.Bytes(), []byte("[A] Raw logical")) || !bytes.Contains(out.Bytes(), []byte("[B] Bayan visual")) {
 		t.Fatalf("expected calibration lines [A]/[B] in doctor output, got:\n%s", out.String())
 	}
+}
+
+func TestCommaSeparatedFallbackAndWTPaths(t *testing.T) {
+	t.Run("comma_separated_fallback_union_ok", func(t *testing.T) {
+		faces := parseFontFaces(`"Cascadia Mono", 'Courier New'`)
+		if len(faces) != 2 || faces[0] != "Cascadia Mono" || faces[1] != "Courier New" {
+			t.Fatalf("unexpected parsed faces: %#v", faces)
+		}
+
+		cascadiaTTF := buildSyntheticTTF("Cascadia Mono", "Version 2407.24", 1, [][2]uint32{{0x0020, 0x007E}, {0x0600, 0x06FF}})
+		courierTTF := buildSyntheticTTF("Courier New", "Version 6.92", 1, [][2]uint32{{0x0020, 0x007E}, {0x0600, 0x06FF}, {0xFE70, 0xFEFF}})
+
+		loader := func(name string) (*FontInfo, string, error) {
+			switch name {
+			case "Cascadia Mono":
+				fi, err := ParseFont(cascadiaTTF)
+				return fi, "CascadiaMono.ttf", err
+			case "Courier New":
+				fi, err := ParseFont(courierTTF)
+				return fi, "cour.ttf", err
+			default:
+				return nil, "", nil
+			}
+		}
+
+		singleFindings := inspectFontFaces("Cascadia Mono", loader)
+		if !hasCode(singleFindings, "FONT_MISSING_FORMS_B") {
+			t.Fatalf("expected FONT_MISSING_FORMS_B for Cascadia Mono alone, got %+v", singleFindings)
+		}
+		if !needsWTFontFix("Cascadia Mono", singleFindings) {
+			t.Fatalf("expected needsWTFontFix=true for Cascadia Mono alone")
+		}
+
+		fallbackFindings := inspectFontFaces("Cascadia Mono, Courier New", loader)
+		if !hasCode(fallbackFindings, "FONT_OK") || hasCode(fallbackFindings, "FONT_MISSING_FORMS_B") {
+			t.Fatalf("expected FONT_OK for Cascadia Mono + Courier New fallback, got %+v", fallbackFindings)
+		}
+		if needsWTFontFix("Cascadia Mono, Courier New", fallbackFindings) {
+			t.Fatalf("expected needsWTFontFix=false when fallback supplies Forms-B")
+		}
+	})
+
+	t.Run("all_three_wt_settings_paths_and_vscode_hint", func(t *testing.T) {
+		tmp := t.TempDir()
+		t.Setenv("LOCALAPPDATA", tmp)
+		t.Setenv("TERM_PROGRAM", "vscode")
+
+		candidates := wtSettingsCandidates(tmp)
+		if len(candidates) != 3 {
+			t.Fatalf("expected 3 WT candidate paths, got %d", len(candidates))
+		}
+		expectedSuffixes := []string{
+			filepath.Join("Packages", "Microsoft.WindowsTerminal_8wekyb3d8bbwe", "LocalState", "settings.json"),
+			filepath.Join("Packages", "Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe", "LocalState", "settings.json"),
+			filepath.Join("Microsoft", "Windows Terminal", "settings.json"),
+		}
+		for i, suffix := range expectedSuffixes {
+			if !strings.HasSuffix(candidates[i], suffix) {
+				t.Fatalf("candidate[%d] = %q, want suffix %q", i, candidates[i], suffix)
+			}
+			if err := os.MkdirAll(filepath.Dir(candidates[i]), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(candidates[i], []byte(`{"profiles":{"defaults":{"font":{"face":"Cascadia Mono"}}}}`), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		found := findWTSettingsPaths()
+		if len(found) != 3 {
+			t.Fatalf("expected all 3 WT settings.json paths to be found, got %d: %v", len(found), found)
+		}
+
+		var out bytes.Buffer
+		_ = Run(&out)
+		got := out.String()
+		for _, c := range candidates {
+			if !strings.Contains(got, c) {
+				t.Fatalf("expected doctor output to include %q, got:\n%s", c, got)
+			}
+		}
+		if !strings.Contains(got, `"font": { "face": "Cascadia Mono, Courier New" }`) {
+			t.Fatalf("expected zero-download WT snippet in doctor output, got:\n%s", got)
+		}
+		if !strings.Contains(got, `"terminal.integrated.fontFamily": "'Cascadia Mono', 'Courier New', monospace"`) {
+			t.Fatalf("expected VS Code font hint in doctor output, got:\n%s", got)
+		}
+	})
 }
