@@ -17,11 +17,11 @@
 - [x] **2.5** Add `pkg/shaper/shaper_test.go` (Arabic/Persian/Urdu/Kurdish golden cases + `FuzzShaper`).
 
 ## Batch 3 — Attribute-Preserving Pipeline & Barriers (`pkg/bidi`, `internal/pipeline`)
-- [ ] **3.1** Implement `internal/pipeline/styled_rune.go` (`StyledRune` + minimal SGR diff emitter).
-- [ ] **3.2** Wire logical-shape-before-SGR-split so `fzf`/`ripgrep`/`bat` mid-word highlights never break Arabic joining.
-- [ ] **3.3** Implement `pkg/bidi/barriers.go` (`│`, `┃`, `║` table/diff/pane Reorder Barriers).
-- [ ] **3.4** Implement `pkg/bidi/isolate.go` (`UTS #55` LTR isolation for URLs, `C:\...` paths, JSON keys, CLI flags, backticks).
-- [ ] **3.5** Implement `OSC 8` per-rune link tracking with shared `id=` emission for split Arabic+English hyperlinks + unit tests.
+- [x] **3.1** Implement `internal/pipeline/styled_rune.go` (`StyledRune` + minimal SGR diff emitter).
+- [x] **3.2** Wire logical-shape-before-SGR-split so `fzf`/`ripgrep`/`bat` mid-word highlights never break Arabic joining.
+- [x] **3.3** Implement `pkg/bidi/barriers.go` (`│`, `┃`, `║` table/diff/pane Reorder Barriers).
+- [x] **3.4** Implement `pkg/bidi/isolate.go` (`UTS #55` LTR isolation for URLs, `C:\...` paths, JSON keys, CLI flags, backticks).
+- [x] **3.5** Implement `OSC 8` per-rune link tracking with shared `id=` emission for split Arabic+English hyperlinks + unit tests.
 
 ## Batch 4 — Modern VT500 Protocol FSM (`pkg/vt`)
 - [ ] **4.1** Implement zero-alloc VT500 parser (`pkg/vt/parser.go`) + 4-byte UTF-8 carryover ring + ASCII fast-path.

@@ -41,6 +41,12 @@ func ReorderIndices(runes []rune, opts Options) []int {
 	if n == 0 {
 		return nil
 	}
+	if opts.UseBarriers {
+		return reorderWithBarriers(runes, opts)
+	}
+	if opts.IsolateTech {
+		return reorderWithIsolates(runes, opts)
+	}
 	levels, _ := ResolveLevels(runes, opts.BaseDir)
 	return reorderL2(levels)
 }
