@@ -48,3 +48,13 @@ func TestRealWorld_ActiveSentinelSetOnEnv(t *testing.T) {
 		t.Fatalf("main.go does not wire pty.WithActiveSentinel")
 	}
 }
+
+func TestRealWorld_DoctorRuns10Point(t *testing.T) {
+	doctorBytes, err := os.ReadFile(filepath.Join("doctor.go"))
+	if err != nil {
+		t.Fatalf("read doctor.go: %v", err)
+	}
+	if !strings.Contains(string(doctorBytes), "Run10Point") {
+		t.Fatalf("cmd/bayan/doctor.go does not wire doctor.Run10Point")
+	}
+}
