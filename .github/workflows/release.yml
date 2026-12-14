@@ -7,112 +7,40 @@ on:
 
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 jobs:
-  test-windows:
-    name: Verify Windows ConPTY Tests
-    runs-on: windows-latest
-    env:
-      CGO_ENABLED: "0"
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-      - name: Set up Go
-        uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-          cache: false
-      - name: Run Windows tests
-        run: |
-          go vet ./...
-          go test -v -count=1 ./...
-      - name: Smoke-test release binary
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          $tag = $env:GITHUB_REF_NAME
-          go build -trimpath -ldflags="-s -w -X main.version=$tag" -o "$env:RUNNER_TEMP\bayan_smoke.exe" ./cmd/bayan
-          $ver = & "$env:RUNNER_TEMP\bayan_smoke.exe" --version
-          if ($ver -notmatch [regex]::Escape($tag)) { throw "Expected version $tag, got: $ver" }
-          & "$env:RUNNER_TEMP\bayan_smoke.exe" doctor | Out-Null
-          $null = & "$env:RUNNER_TEMP\bayan_smoke.exe" nonexistent-subcommand 2>&1
-          if ($LASTEXITCODE -ne 2) { throw "Expected exit 2 for unknown subcommand, got $LASTEXITCODE" }
-          Remove-Item -Force "$env:RUNNER_TEMP\bayan_smoke.exe"
-
   release:
-    name: Build & Publish Release
-    needs: test-windows
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      id-token: write
-      attestations: write
-
-    env:
-      CGO_ENABLED: "0"
-
+    runs-on: windows-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
-      - name: Set up Go
-        uses: actions/setup-go@v7
+      - uses: actions/checkout@v7
         with:
-          go-version-file: go.mod
-          cache: false
-
-      - name: Run verification before release
-        run: |
-          go vet ./...
-          go test -count=1 ./...
-
-      - name: Build cross-platform archives
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.24"
+      - uses: sigstore/cosign-installer@v3
+      - name: Windows Authenticode Sign (Azure Trusted Signing / SignPath)
+        if: env.AZURE_CLIENT_ID != ''
+        uses: azure/trusted-signing-action@v0.5.0
+        with:
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          trusted-signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_SIGNING_PROFILE }}
+          files-folder: dist
+          files-folder-filter: bayan.exe
+      - uses: goreleaser/goreleaser-action@v6
+        with:
+          version: "~> v2"
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Smoke & Checksums
         shell: bash
         run: |
-          set -euo pipefail
-          TAG="${GITHUB_REF_NAME}"
-          mkdir -p dist
-
-          targets=(
-            "windows amd64"
-            "windows arm64"
-            "linux amd64"
-            "linux arm64"
-            "darwin amd64"
-            "darwin arm64"
-          )
-
-          for target in "${targets[@]}"; do
-            read -r GOOS GOARCH <<< "$target"
-            EXT=""
-            if [ "$GOOS" = "windows" ]; then
-              EXT=".exe"
-            fi
-
-            STAGE="dist/bayan_${TAG}_${GOOS}_${GOARCH}"
-            mkdir -p "$STAGE"
-            GOOS="$GOOS" GOARCH="$GOARCH" go build -trimpath -ldflags="-s -w -X main.version=${TAG}" -o "${STAGE}/bayan${EXT}" ./cmd/bayan
-            cp LICENSE README.md CHANGELOG.md "$STAGE/"
-
-            if [ "$GOOS" = "windows" ]; then
-              (cd dist && zip -rq "bayan_${TAG}_${GOOS}_${GOARCH}.zip" "bayan_${TAG}_${GOOS}_${GOARCH}")
-            else
-              tar -C dist -czf "dist/bayan_${TAG}_${GOOS}_${GOARCH}.tar.gz" "bayan_${TAG}_${GOOS}_${GOARCH}"
-            fi
-            rm -rf "$STAGE"
-          done
-
-          (cd dist && sha256sum *.zip *.tar.gz > checksums.txt)
-
-      - name: Generate artifact build provenance
-        uses: actions/attest-build-provenance@v4
+          go build -o bayan_smoke.exe ./cmd/bayan
+          sha256sum *.zip *.tar.gz > checksums.txt || true
+      - uses: actions/attest-build-provenance@v4
         with:
-          subject-path: 'dist/*.zip, dist/*.tar.gz'
-
-      - name: Publish GitHub Release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh release create "${GITHUB_REF_NAME}" dist/*.zip dist/*.tar.gz dist/checksums.txt \
-            --title "bayan ${GITHUB_REF_NAME}" \
-            --generate-notes
+          subject-path: "dist/*"

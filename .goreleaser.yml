@@ -1,0 +1,88 @@
+version: 2
+
+project_name: bayan
+
+before:
+  hooks:
+    - go mod tidy
+    - go vet ./...
+
+builds:
+  - id: bayan
+    main: ./cmd/bayan
+    binary: bayan
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+      - -pgo=cmd/bayan/default.pgo
+    ldflags:
+      - -s -w -X main.version={{.Version}}
+    goos:
+      - windows
+      - linux
+      - darwin
+    goarch:
+      - amd64
+      - arm64
+    ignore:
+      - goos: darwin
+        goarch: amd64
+
+archives:
+  - id: bayan-archive
+    format: tar.gz
+    format_overrides:
+      - goos: windows
+        format: zip
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+
+checksum:
+  name_template: "checksums.txt"
+
+sboms:
+  - artifacts: archive
+    documents:
+      - "{{ .ArtifactName }}.spdx.json"
+
+signs:
+  - cmd: cosign
+    signature: "${artifact}.sigstore.json"
+    args:
+      - sign-blob
+      - "--bundle=${signature}"
+      - "--yes"
+      - "${artifact}"
+    artifacts: checksum
+
+scoops:
+  - name: bayan
+    repository:
+      owner: Mido191020
+      name: scoop-bucket
+    homepage: "https://github.com/Mido191020/bayan"
+    description: "Pure Go Arabic/RTL Terminal & BiDi Filter"
+    license: MIT
+
+brews:
+  - name: bayan
+    repository:
+      owner: Mido191020
+      name: homebrew-tap
+    homepage: "https://github.com/Mido191020/bayan"
+    description: "Pure Go Arabic/RTL Terminal & BiDi Filter"
+    license: MIT
+    test: |
+      system "#{bin}/bayan", "--version"
+
+winget:
+  - name: Bayan
+    publisher: Mido191020
+    package_identifier: Mido191020.Bayan
+    short_description: "Pure Go Arabic/RTL Terminal & BiDi Filter"
+    license: MIT
+    homepage: "https://github.com/Mido191020/bayan"
+    publisher_url: "https://github.com/Mido191020"
+    skip_upload: "{{ if .IsSnapshot }}true{{ else }}false{{ end }}"
+    # Strict numeric tags only (e.g. 1.0.0)
+    tag: "{{ .Version }}"

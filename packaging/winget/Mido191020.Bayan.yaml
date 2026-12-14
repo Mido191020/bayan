@@ -1,0 +1,9 @@
+PackageIdentifier: Mido191020.Bayan
+PackageVersion: 1.0.0
+PackageLocale: en-US
+Publisher: Mido191020
+PackageName: Bayan
+License: MIT
+ShortDescription: Pure Go Arabic/RTL Terminal & BiDi Filter
+ManifestType: singleton
+ManifestVersion: 1.6.0

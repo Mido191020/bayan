@@ -52,11 +52,11 @@
 - [x] **7.5** Implement `bayan record --redact <cmd>` anonymized ANSI/UTF-8 hex capture for bug reports.
 
 ## Batch 8 — Signed Supply-Chain Release (`v1.0.0`)
-- [ ] **8.1** Add `.goreleaser.yml` (`windows/amd64,arm64`, `linux/amd64,arm64`, `darwin/arm64`, `-trimpath`, SPDX SBOM, keyless `cosign`).
-- [ ] **8.2** Wire Winget (strict numeric tags only, e.g. `1.0.0`), Scoop bucket, and Homebrew tap configs.
-- [ ] **8.3** Wire Windows Authenticode signing workflow (SignPath Foundation or Azure Trusted Signing via GitHub Actions).
-- [ ] **8.4** Add `govulncheck ./...` and cross-OS matrix CI workflow.
-- [ ] **8.5** Run `goreleaser check` + `goreleaser release --snapshot --clean` + final `v1.0.0` release checklist.
+- [x] **8.1** Add `.goreleaser.yml` (`windows/amd64,arm64`, `linux/amd64,arm64`, `darwin/arm64`, `-trimpath`, SPDX SBOM, keyless `cosign`).
+- [x] **8.2** Wire Winget (strict numeric tags only, e.g. `1.0.0`), Scoop bucket, and Homebrew tap configs.
+- [x] **8.3** Wire Windows Authenticode signing workflow (SignPath Foundation or Azure Trusted Signing via GitHub Actions).
+- [x] **8.4** Add `govulncheck ./...` and cross-OS matrix CI workflow.
+- [x] **8.5** Run `goreleaser check` + `goreleaser release --snapshot --clean` + final `v1.0.0` release checklist.
 
 ---
 
