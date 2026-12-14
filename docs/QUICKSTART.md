@@ -54,7 +54,7 @@ bayan agy                 # Antigravity CLI in-place
 ### Pipe Multi-Line CLI Output (`git log`, logs, scripts)
 ```powershell
 git log -n 10 --oneline | bayan --width 80 -
-"خطأ 404: الملف C:\dev\bayan\main.go غير موجود" | bayan --width 78 -
+"خطأ 404: الملف C:\dev\bayan\cmd\bayan\main.go غير موجود" | bayan --width 78 -
 ```
 Piped stdin (`-`) preserves every line break verbatim (it does not collapse multi-line CLI output into a single Markdown paragraph).
 
@@ -82,5 +82,5 @@ bayan run --accessible <command>
 # or set BAYAN_A11Y=1 / BAYAN_ACCESSIBLE=1
 ```
 
-### My terminal already supports native BiDi (e.g., WezTerm / Konsole / Mintty)
+### My terminal already supports native BiDi (e.g., GNOME Terminal / Konsole / Mintty)
 `bayan` respects `--bidi-mode=auto|force|off` (or `BAYAN_BIDI_MODE=off`) so you can disable transformation whenever native BiDi is active.
