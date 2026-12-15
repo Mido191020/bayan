@@ -89,6 +89,34 @@ func TestUCD_BidiCharacterTest(t *testing.T) {
 				t.Fatalf("line %d pos %d: level got %d, want %d (runes=%v)", total, i, levels[i], w, hexRunes)
 			}
 		}
+
+		// Validate Rule L2 visual reorder against fields[4] (excluding X9-removed "x" indices).
+		wantOrder := strings.Fields(fields[4])
+		var keptIdx []int
+		var keptLevels []uint8
+		for i, wl := range wantLevels {
+			if wl != "x" {
+				keptIdx = append(keptIdx, i)
+				keptLevels = append(keptLevels, levels[i])
+			}
+		}
+		reordered := reorderL2(keptLevels)
+		gotOrder := make([]int, len(reordered))
+		for i, k := range reordered {
+			gotOrder[i] = keptIdx[k]
+		}
+		if len(gotOrder) != len(wantOrder) {
+			t.Fatalf("line %d: reorder len %d != %d (got=%v want=%v)", total, len(gotOrder), len(wantOrder), gotOrder, wantOrder)
+		}
+		for i, wo := range wantOrder {
+			wIdx, err := strconv.Atoi(wo)
+			if err != nil {
+				t.Fatalf("bad reorder index %q: %v", wo, err)
+			}
+			if gotOrder[i] != wIdx {
+				t.Fatalf("line %d reorder pos %d: got %d, want %d (got=%v want=%v)", total, i, gotOrder[i], wIdx, gotOrder, wantOrder)
+			}
+		}
 	}
 	if err := scanner.Err(); err != nil {
 		t.Fatalf("scan BidiCharacterTest.txt: %v", err)
@@ -109,6 +137,7 @@ func TestUCD_BidiTest(t *testing.T) {
 	scanner := bufio.NewScanner(f)
 	scanner.Buffer(make([]byte, 64*1024), 1024*1024)
 	var wantLevels []string
+	var wantReorder []string
 	total := 0
 
 	for scanner.Scan() {
@@ -121,6 +150,7 @@ func TestUCD_BidiTest(t *testing.T) {
 			continue
 		}
 		if strings.HasPrefix(line, "@Reorder:") {
+			wantReorder = strings.Fields(strings.TrimPrefix(line, "@Reorder:"))
 			continue
 		}
 		parts := strings.Split(line, ";")
@@ -168,6 +198,33 @@ func TestUCD_BidiTest(t *testing.T) {
 				}
 				if int(levels[i]) != w {
 					t.Fatalf("case %d (dir=%d, classes=%v) pos %d: level got %d, want %d", total, d.dir, classNames, i, levels[i], w)
+				}
+			}
+			if len(wantReorder) > 0 {
+				var keptIdx []int
+				var keptLevels []uint8
+				for i, wl := range wantLevels {
+					if wl != "x" {
+						keptIdx = append(keptIdx, i)
+						keptLevels = append(keptLevels, levels[i])
+					}
+				}
+				reordered := reorderL2(keptLevels)
+				gotOrder := make([]int, len(reordered))
+				for i, k := range reordered {
+					gotOrder[i] = keptIdx[k]
+				}
+				if len(gotOrder) != len(wantReorder) {
+					t.Fatalf("case %d: reorder len %d != %d (got=%v want=%v)", total, len(gotOrder), len(wantReorder), gotOrder, wantReorder)
+				}
+				for i, wo := range wantReorder {
+					wIdx, err := strconv.Atoi(wo)
+					if err != nil {
+						t.Fatalf("bad reorder index %q: %v", wo, err)
+					}
+					if gotOrder[i] != wIdx {
+						t.Fatalf("case %d reorder pos %d: got %d, want %d", total, i, gotOrder[i], wIdx)
+					}
 				}
 			}
 		}

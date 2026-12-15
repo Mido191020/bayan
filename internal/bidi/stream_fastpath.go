@@ -142,7 +142,7 @@ func hasStrongLatinRune(s string) bool {
 
 func hasIncompleteUTF8Tail(b []byte) bool {
 	n := len(b)
-	start := n - 3
+	start := n - 4
 	if start < 0 {
 		start = 0
 	}

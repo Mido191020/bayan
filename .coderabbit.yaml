@@ -10,7 +10,21 @@ reviews:
   auto_review:
     enabled: true
     drafts: false
+  path_filters:
+    - "!*.zip"
   path_instructions:
+    - path: "pkg/bidi/**"
+      instructions: >
+        Verify Unicode UAX #9 conformance (P1 ClassB splitting, BD16, N0, L1-L4
+        mirroring) and UTS #55 technical span isolation.
+    - path: "pkg/shaper/**"
+      instructions: >
+        Verify Arabic contextual joining, Lam-Alef ligatures, U+FDFD guard,
+        and terminal cell width calculations.
+    - path: "pkg/vt/**"
+      instructions: >
+        Verify VT500 parser state transitions, UTF-8 carryover, and CSI/OSC
+        security guards.
     - path: "internal/bidi/**"
       instructions: >
         Verify Unicode Arabic Presentation Forms-B mappings, Lam-Alef ligature
@@ -25,5 +39,8 @@ reviews:
       instructions: >
         bayan intentionally has zero third-party dependencies (pure Go stdlib,
         CGO_ENABLED=0). Flag any new external dependency unless explicitly justified.
+    - path: "go.sum"
+      instructions: >
+        Verify go.sum remains empty or absent unless explicitly justified.
 chat:
   auto_reply: true

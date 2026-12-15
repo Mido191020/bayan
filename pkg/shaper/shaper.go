@@ -1,5 +1,7 @@
 package shaper
 
+//go:generate go run gen_shaping.go
+
 // ShapedGlyph represents a single shaped output glyph mapped back to its
 // logical input rune index.
 type ShapedGlyph struct {
@@ -20,7 +22,7 @@ func ShapeLogical(runes []rune) []ShapedGlyph {
 	}
 
 	out := make([]ShapedGlyph, 0, n)
-	consumed := make([]bool, n)
+	skipIdx := -1
 
 	// Precompute next non-transparent index for O(n) forward lookup.
 	nextNonT := make([]int, n)
@@ -35,7 +37,7 @@ func ShapeLogical(runes []rune) []ShapedGlyph {
 	prevJT := JoinU
 
 	for i := 0; i < n; i++ {
-		if consumed[i] {
+		if i == skipIdx {
 			continue
 		}
 		r := runes[i]
@@ -93,7 +95,7 @@ func ShapeLogical(runes []rune) []ShapedGlyph {
 						LogIndex:  i, // Lam-Alef maps to Lam's logical index
 						CellWidth: 1,
 					})
-					consumed[nextIdx] = true
+					skipIdx = nextIdx
 					// Lam-Alef is right-joining (like Alef), so it does not join left.
 					prevJT = JoinR
 					continue

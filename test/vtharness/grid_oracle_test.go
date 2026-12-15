@@ -99,7 +99,10 @@ func TestMixedRTLSGRGoldenGrid(t *testing.T) {
 		t.Fatalf("expected git status intact on row 0, got %q", line0)
 	}
 
-	gotJSON, _ := json.MarshalIndent(got, "", "  ")
+	gotJSON, err := json.MarshalIndent(got, "", "  ")
+	if err != nil {
+		t.Fatalf("marshal grid snapshot: %v", err)
+	}
 	goldenPath := filepath.Join("testdata", "snapshots", "mixed_rtl_sgr.json")
 	if *updateGolden {
 		if err := os.MkdirAll(filepath.Dir(goldenPath), 0o755); err != nil {
@@ -128,6 +131,12 @@ func TestAltScreenAndInlineRedrawGridInvariants(t *testing.T) {
 		// Row 1 (0-indexed), col 4..8 should hold raw logical "مرحبا" untouched
 		if got.CursorY != 1 || got.CursorX != 9 {
 			t.Fatalf("expected cursor at (9,1), got (%d,%d)", got.CursorX, got.CursorY)
+		}
+		wantLogical := []string{"م", "ر", "ح", "ب", "ا"}
+		for i, ch := range wantLogical {
+			if got.Lines[1][4+i].Content != ch {
+				t.Fatalf("alt-screen row 1 col %d = %q, want logical %q", 4+i, got.Lines[1][4+i].Content, ch)
+			}
 		}
 	})
 
@@ -181,6 +190,32 @@ func TestAltScreenAndInlineRedrawGridInvariants(t *testing.T) {
 					t.Fatalf("row %d col %d expected '│', got %q (row=%q)", rowIdx, col, got.Lines[rowIdx][col].Content, rowText(got.Lines[rowIdx]))
 				}
 			}
+		}
+	})
+
+	t.Run("sgr_colors_preserved_on_rtl_and_ltr_cells", func(t *testing.T) {
+		in := []byte("\x1b[32mشغّل\x1b[0m git \x1b[33mالآن\x1b[0m\r\n")
+		var filtered bytes.Buffer
+		sf := bidi.NewStreamFilter(40, &filtered)
+		if _, err := sf.Write(in); err != nil {
+			t.Fatal(err)
+		}
+		if err := sf.FlushPartial(true); err != nil {
+			t.Fatal(err)
+		}
+		emu := vt.NewSafeEmulator(40, 4)
+		defer emu.Close()
+		if _, err := emu.Write(filtered.Bytes()); err != nil {
+			t.Fatal(err)
+		}
+		coloredCells := 0
+		for x := 0; x < 40; x++ {
+			if c := emu.CellAt(x, 0); c != nil && c.Style.Fg != nil {
+				coloredCells++
+			}
+		}
+		if coloredCells == 0 {
+			t.Fatalf("expected SGR foreground colors preserved on emulator grid cells, got 0 colored cells")
 		}
 	})
 }

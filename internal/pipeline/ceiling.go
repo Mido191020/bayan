@@ -13,7 +13,11 @@ func ApplyLineCeiling(line []byte) []byte {
 		return line
 	}
 	cut := MaxLineBytes
-	for cut > 0 && !utf8.RuneStart(line[cut]) {
+	minCut := MaxLineBytes - (utf8.UTFMax - 1)
+	if minCut < 0 {
+		minCut = 0
+	}
+	for cut > minCut && !utf8.RuneStart(line[cut]) {
 		cut--
 	}
 	return line[:cut]

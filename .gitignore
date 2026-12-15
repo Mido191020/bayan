@@ -22,3 +22,6 @@ coverage.*
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Generated Windows manifest resources
+rsrc_windows_*.syso

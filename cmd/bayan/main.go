@@ -1,5 +1,8 @@
 package main
 
+//go:generate rsrc -manifest bayan.exe.manifest -arch amd64 -o rsrc_windows_amd64.syso
+//go:generate rsrc -manifest bayan.exe.manifest -arch arm64 -o rsrc_windows_arm64.syso
+
 import (
 	"context"
 	"flag"
@@ -14,10 +17,12 @@ import (
 	"github.com/Mido191020/bayan/internal/a11y"
 	"github.com/Mido191020/bayan/internal/agy"
 	"github.com/Mido191020/bayan/internal/bidi"
+	"github.com/Mido191020/bayan/internal/pipeline"
 	"github.com/Mido191020/bayan/internal/pty"
 	"github.com/Mido191020/bayan/internal/term"
 	"github.com/Mido191020/bayan/internal/termcap"
 	"github.com/Mido191020/bayan/internal/tui"
+	pkgbidi "github.com/Mido191020/bayan/pkg/bidi"
 )
 
 var version = "v0.4.0"
@@ -54,6 +59,9 @@ func main() {
 		case "init":
 			runInit(os.Args[2:])
 			return
+		case "record":
+			runRecord(os.Args[2:])
+			return
 		case "doctor":
 			runDoctor(os.Args[2:])
 			return
@@ -78,7 +86,8 @@ func main() {
 
 func hasWatchOnlyFlag(args []string) bool {
 	for _, a := range args {
-		if a == "-c" || a == "--conversation" || strings.HasPrefix(a, "-c=") || strings.HasPrefix(a, "--conversation=") {
+		if a == "-c" || a == "--conversation" || a == "--agy-dir" ||
+			strings.HasPrefix(a, "-c=") || strings.HasPrefix(a, "--conversation=") || strings.HasPrefix(a, "--agy-dir=") {
 			return true
 		}
 	}
@@ -101,6 +110,7 @@ Usage:
   bayan render [flags] [file|-]    Render a Markdown/text file or stdin with BiDi
   bayan demo [--width N]           Run the 6 mixed Arabic/SQL/Windows-path test cases
   bayan init pwsh                  Print PowerShell $PROFILE setup snippet
+  bayan record [file|-]            Redact raw terminal capture for bug reports
   bayan doctor                     Diagnose Windows Terminal font, codepage, and ConPTY setup
   bayan --version                  Print version and exit
 
@@ -109,7 +119,7 @@ In-Place ConPTY Hotkeys (bayan agy / bayan run):
 
 BiDi Mode & Accessibility Flags (agy, run, render, last, watch):
   --bidi-mode <auto|force|off>     Override BiDi mode (CLI > BAYAN_BIDI_MODE > passive auto)
-  --accessible                     Raw logical passthrough for screen readers (NVDA / Narrator)
+  --accessible, --a11y             Raw logical passthrough for screen readers (NVDA / Narrator)
 
 Watch Flags:
   -c, --conversation <id>          Watch a specific AGY conversation ID
@@ -134,12 +144,33 @@ func extractBidiFlags(args []string) (bidiMode string, accessible bool, rest []s
 			break
 		}
 		switch {
-		case a == "--accessible":
+		case a == "--accessible" || a == "--a11y":
 			accessible = true
 		case strings.HasPrefix(a, "--accessible="):
 			val := strings.TrimPrefix(a, "--accessible=")
-			accessible = val == "" || val == "1" || strings.EqualFold(val, "true")
-		case a == "--bidi-mode" && i+1 < len(args):
+			if val == "" || val == "1" || strings.EqualFold(val, "true") {
+				accessible = true
+			} else if val == "0" || strings.EqualFold(val, "false") {
+				accessible = false
+			} else {
+				fmt.Fprintf(os.Stderr, "invalid --accessible value %q\n", val)
+				os.Exit(2)
+			}
+		case strings.HasPrefix(a, "--a11y="):
+			val := strings.TrimPrefix(a, "--a11y=")
+			if val == "" || val == "1" || strings.EqualFold(val, "true") {
+				accessible = true
+			} else if val == "0" || strings.EqualFold(val, "false") {
+				accessible = false
+			} else {
+				fmt.Fprintf(os.Stderr, "invalid --a11y value %q\n", val)
+				os.Exit(2)
+			}
+		case a == "--bidi-mode":
+			if i+1 >= len(args) {
+				fmt.Fprintln(os.Stderr, "bayan: --bidi-mode requires a value (auto, force, or off)")
+				os.Exit(2)
+			}
 			i++
 			bidiMode = args[i]
 		case strings.HasPrefix(a, "--bidi-mode="):
@@ -171,18 +202,20 @@ func runAGY(args []string) {
 	res := resolveBidiOrExit(bidiMode, accessible)
 
 	alreadyActive := pty.IsActiveSentinel()
-	_ = pty.WithActiveSentinel(os.Environ())
 	_ = os.Setenv(pty.ActiveEnvSentinel, "1")
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer cancel()
 
 	cmdArgs := append([]string{"agy"}, agyArgs...)
 	code, err := pty.RunWrappedWithOptions(ctx, cmdArgs, resolveAGYDir(""), pty.RunOptions{
 		BidiTransform: res.Transform && !alreadyActive,
 	})
+	cancel()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error running wrapped agy: %v\n", err)
-		os.Exit(1)
+		if code == 0 {
+			code = 1
+		}
+		os.Exit(code)
 	}
 	os.Exit(code)
 }
@@ -197,6 +230,7 @@ func runWrappedCmd(args []string) {
 	fs.StringVar(&agyDir, "agy-dir", "", "Path to AGY data directory (used for Ctrl+Y lossless copy)")
 	fs.StringVar(&bidiMode, "bidi-mode", "", "BiDi mode: auto, force, or off")
 	fs.BoolVar(&accessible, "accessible", false, "Raw logical passthrough for screen readers")
+	fs.BoolVar(&accessible, "a11y", false, "Alias for --accessible")
 	_ = fs.Parse(args)
 
 	res := resolveBidiOrExit(bidiMode, accessible)
@@ -207,17 +241,19 @@ func runWrappedCmd(args []string) {
 		os.Exit(1)
 	}
 	alreadyActive := pty.IsActiveSentinel()
-	_ = pty.WithActiveSentinel(os.Environ())
 	_ = os.Setenv(pty.ActiveEnvSentinel, "1")
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer cancel()
 
 	code, err := pty.RunWrappedWithOptions(ctx, cmdArgs, resolveAGYDir(agyDir), pty.RunOptions{
 		BidiTransform: res.Transform && !alreadyActive,
 	})
+	cancel()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error running %q: %v\n", cmdArgs[0], err)
-		os.Exit(1)
+		if code == 0 {
+			code = 1
+		}
+		os.Exit(code)
 	}
 	os.Exit(code)
 }
@@ -238,6 +274,7 @@ func runWatch(args []string) {
 	fs.BoolVar(&raw, "raw", false, "Start with BiDi disabled")
 	fs.StringVar(&bidiMode, "bidi-mode", "", "BiDi mode: auto, force, or off")
 	fs.BoolVar(&accessible, "accessible", false, "Raw logical passthrough for screen readers")
+	fs.BoolVar(&accessible, "a11y", false, "Alias for --accessible")
 	_ = fs.Parse(args)
 
 	res := resolveBidiOrExit(bidiMode, accessible)
@@ -287,6 +324,7 @@ func runLast(args []string) {
 	fs.BoolVar(&noColor, "no-color", false, "Disable ANSI colors")
 	fs.StringVar(&bidiMode, "bidi-mode", "", "BiDi mode: auto, force, or off")
 	fs.BoolVar(&accessible, "accessible", false, "Raw logical passthrough for screen readers")
+	fs.BoolVar(&accessible, "a11y", false, "Alias for --accessible")
 	_ = fs.Parse(args)
 
 	res := resolveBidiOrExit(bidiMode, accessible)
@@ -404,6 +442,7 @@ func runRender(args []string) {
 	fs.BoolVar(&noColor, "no-color", false, "Disable ANSI colors")
 	fs.StringVar(&bidiMode, "bidi-mode", "", "BiDi mode: auto, force, or off")
 	fs.BoolVar(&accessible, "accessible", false, "Raw logical passthrough for screen readers")
+	fs.BoolVar(&accessible, "a11y", false, "Alias for --accessible")
 	_ = fs.Parse(args)
 
 	res := resolveBidiOrExit(bidiMode, accessible)
@@ -445,10 +484,14 @@ func runRender(args []string) {
 	}
 
 	text := strings.TrimPrefix(string(rawBytes), "\uFEFF")
+	text = strings.ReplaceAll(text, "\r\n", "\n")
 	if target == "-" {
+		if text == "" {
+			return
+		}
 		lines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
 		for _, line := range lines {
-			fmt.Println(bidi.RenderTerminalMarkdown(line, opts))
+			fmt.Println(renderPipeLine(line, opts))
 		}
 		return
 	}
@@ -527,6 +570,23 @@ func resolveAGYDir(override string) string {
 		os.Exit(1)
 	}
 	return dir
+}
+
+func renderPipeLine(line string, opts bidi.Options) string {
+	if opts.DisableBiDi {
+		return bidi.RenderTerminalMarkdown(line, opts)
+	}
+	if bidi.IsAlreadyTerminalShaped(line) {
+		return line
+	}
+	styled, styles, links := pipeline.ParseStyledLine(line)
+	if len(styled) == 0 {
+		return ""
+	}
+	return pipeline.ProcessStyledLine(styled, styles, pkgbidi.Options{
+		IsolateTech: true,
+		UseBarriers: true,
+	}, links)
 }
 
 func buildRenderOpts(widthFlag int, raw, noColor bool) bidi.Options {

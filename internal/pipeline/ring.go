@@ -29,8 +29,14 @@ func NewLogicalRingBuffer(capacity int) *LogicalRingBuffer {
 
 // Push appends a logical line to the ring buffer.
 func (r *LogicalRingBuffer) Push(line string) {
+	if r == nil {
+		return
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.cap <= 0 || len(r.lines) == 0 {
+		return
+	}
 	r.lines[r.head] = line
 	r.head = (r.head + 1) % r.cap
 	if r.count < r.cap {
@@ -40,9 +46,12 @@ func (r *LogicalRingBuffer) Push(line string) {
 
 // LastN returns up to n most recent logical lines in chronological order.
 func (r *LogicalRingBuffer) LastN(n int) []string {
+	if r == nil {
+		return nil
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if n <= 0 || r.count == 0 {
+	if n <= 0 || r.count == 0 || r.cap <= 0 || len(r.lines) == 0 {
 		return nil
 	}
 	if n > r.count {
@@ -56,8 +65,17 @@ func (r *LogicalRingBuffer) LastN(n int) []string {
 	return out
 }
 
+const maxOSC52RawBytes = 75000
+
 // FormatOSC52 encodes text as an OSC 52 clipboard sequence (\x1b]52;c;<b64>\x07).
 func FormatOSC52(text string) string {
+	if len(text) > maxOSC52RawBytes {
+		cut := maxOSC52RawBytes
+		for cut > 0 && (text[cut]&0xC0) == 0x80 {
+			cut--
+		}
+		text = text[:cut]
+	}
 	b64 := base64.StdEncoding.EncodeToString([]byte(text))
 	return "\x1b]52;c;" + b64 + "\x07"
 }

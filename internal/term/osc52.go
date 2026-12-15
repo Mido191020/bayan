@@ -8,8 +8,8 @@ import (
 )
 
 // MaxOSC52RawBytes is the safe raw UTF-8 ceiling corresponding to xterm/hterm's
-// 100,000-byte Base64 limit (74,994 raw bytes -> 99,992 Base64 bytes).
-const MaxOSC52RawBytes = 74994
+// 100,000-byte total wire limit (74,991 raw bytes -> 99,988 Base64 bytes + 9 wrapper bytes = 99,997).
+const MaxOSC52RawBytes = 74991
 
 // FormatOSC52 builds an ST-terminated OSC 52 clipboard write sequence.
 // Defaults to plain OSC 52 even inside tmux (matching Neovim); when

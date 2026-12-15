@@ -37,10 +37,10 @@ func (p *Parser) handleCSI(seq []byte, emit func(Action)) {
 		return
 	}
 
-	// CSI ? 1049 h / l or ? 47 h / l — Alt-Screen auto-bypass
-	if s == "?1049h" || s == "?47h" {
+	// CSI ? 1049 h / l, ? 1047 h / l, or ? 47 h / l — Alt-Screen auto-bypass
+	if s == "?1049h" || s == "?1047h" || s == "?47h" {
 		p.State.AltScreen = true
-	} else if s == "?1049l" || s == "?47l" {
+	} else if s == "?1049l" || s == "?1047l" || s == "?47l" {
 		p.State.AltScreen = false
 	}
 
@@ -81,21 +81,48 @@ func (p *Parser) handleOSC(seq []byte, emit func(Action)) {
 	}
 }
 
-// isColorQueryOSC detects OSC 10/11/12 color queries (including leading zeros or extra params).
+// isColorQueryOSC detects OSC 10/11/12/4/13-19 color queries (including leading zeros or chained params).
 func isColorQueryOSC(seq []byte) bool {
 	trimmed := bytes.TrimLeft(seq, "0")
-	for _, prefix := range [][]byte{[]byte("10;?"), []byte("11;?"), []byte("12;?")} {
-		if bytes.HasPrefix(trimmed, prefix) {
-			if len(trimmed) == len(prefix) || trimmed[len(prefix)] == ';' || trimmed[len(prefix)] == ' ' {
-				return true
-			}
+	semi := bytes.IndexByte(trimmed, ';')
+	if semi <= 0 {
+		return false
+	}
+	code := string(trimmed[:semi])
+	switch code {
+	case "4", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19":
+	default:
+		return false
+	}
+	rest := trimmed[semi+1:]
+	for _, part := range bytes.Split(rest, []byte{';'}) {
+		if bytes.Equal(bytes.TrimSpace(part), []byte("?")) {
+			return true
 		}
 	}
 	return false
 }
 
-// IsKittyCSIu reports whether a stdin CSI sequence is a Kitty keyboard protocol
-// colon-parameterized key event (e.g. \x1b[97:1u or \x1b[13:2;5u) that must pass through untouched.
+// IsKittyCSIu reports whether a CSI sequence (with or without leading ESC[)
+// is a Kitty keyboard protocol key event (e.g. "97:1u", "121;5u", or "\x1b[13:2;5u").
 func IsKittyCSIu(seq []byte) bool {
-	return len(seq) >= 2 && seq[len(seq)-1] == 'u' && bytes.ContainsRune(seq, ':')
+	if len(seq) >= 2 && seq[0] == 0x1b && seq[1] == '[' {
+		seq = seq[2:]
+	}
+	if len(seq) < 2 || seq[len(seq)-1] != 'u' {
+		return false
+	}
+	body := seq[:len(seq)-1]
+	hasDigit := false
+	for _, b := range body {
+		if b >= '0' && b <= '9' {
+			hasDigit = true
+			continue
+		}
+		if b == ';' || b == ':' {
+			continue
+		}
+		return false
+	}
+	return hasDigit
 }

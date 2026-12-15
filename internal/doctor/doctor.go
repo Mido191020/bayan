@@ -340,6 +340,7 @@ func findFontFile(face string) string {
 	if alias, ok := aliases[normTarget]; ok {
 		normTarget = alias
 	}
+	var fallback string
 	for _, dir := range dirs {
 		entries, err := os.ReadDir(dir)
 		if err != nil {
@@ -354,12 +355,15 @@ func findFontFile(face string) string {
 				continue
 			}
 			base := strings.ToLower(strings.TrimSuffix(e.Name(), ext))
-			if strings.Contains(base, normTarget) {
+			if base == normTarget {
 				return filepath.Join(dir, e.Name())
+			}
+			if fallback == "" && strings.Contains(base, normTarget) {
+				fallback = filepath.Join(dir, e.Name())
 			}
 		}
 	}
-	return ""
+	return fallback
 }
 
 func stripJSONC(s string) string {

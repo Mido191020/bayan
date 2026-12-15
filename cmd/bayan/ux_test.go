@@ -44,4 +44,19 @@ func TestBatch7UX(t *testing.T) {
 	if strings.Contains(redacted, "secret") || !strings.Contains(redacted, "<ESC>") {
 		t.Fatalf("RedactCapture did not redact properly: %q", redacted)
 	}
+	if !strings.Contains(redacted, "[31m") || !strings.Contains(redacted, "[0m") {
+		t.Fatalf("RedactCapture must preserve VT CSI structure ([31m/[0m), got %q", redacted)
+	}
+
+	// InitScript PowerShell splatting & normalization
+	ps, err := InitScript(" PowerShell ")
+	if err != nil || !strings.Contains(ps, "@args") || !strings.Contains(ps, "'powershell'") {
+		t.Fatalf("InitScript(PowerShell) = %q, %v", ps, err)
+	}
+
+	// --a11y alias
+	_, a11yFlag, rest := extractBidiFlags([]string{"--a11y", "arg1"})
+	if !a11yFlag || len(rest) != 1 || rest[0] != "arg1" {
+		t.Fatalf("extractBidiFlags(--a11y) = (%v, %v), want (true, [arg1])", a11yFlag, rest)
+	}
 }

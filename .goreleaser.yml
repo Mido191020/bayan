@@ -58,6 +58,8 @@ signs:
 
 scoops:
   - name: bayan
+    # Deferred until the scoop-bayan bucket PAT is configured in repository secrets.
+    skip_upload: true
     repository:
       owner: Mido191020
       name: scoop-bayan
@@ -67,6 +69,7 @@ scoops:
 
 brews:
   - name: bayan
+    skip_upload: true
     repository:
       owner: Mido191020
       name: homebrew-tap
@@ -84,4 +87,4 @@ winget:
     license: MIT
     homepage: "https://github.com/Mido191020/bayan"
     publisher_url: "https://github.com/Mido191020"
-    skip_upload: "{{ if .IsSnapshot }}true{{ else }}false{{ end }}"
+    skip_upload: true

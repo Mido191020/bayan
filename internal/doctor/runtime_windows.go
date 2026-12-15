@@ -2,7 +2,10 @@
 
 package doctor
 
-import "syscall"
+import (
+	"fmt"
+	"syscall"
+)
 
 var (
 	k32                  = syscall.NewLazyDLL("kernel32.dll")
@@ -12,25 +15,33 @@ var (
 
 func checkOSRuntime() []Finding {
 	var out []Finding
-	cp, _, _ := procGetConsoleOutCP.Call()
-	if cp == 0 {
+	if procGetConsoleOutCP.Find() != nil {
 		out = append(out, Finding{
 			Code:     "WIN_CODEPAGE_UNKNOWN",
 			Severity: SeverityWarn,
-			Message:  "No console attached (GetConsoleOutputCP returned 0).",
-		})
-	} else if cp != 65001 {
-		out = append(out, Finding{
-			Code:     "WIN_CODEPAGE_NOT_UTF8",
-			Severity: SeverityWarn,
-			Message:  "Console output codepage is not 65001 (UTF-8); run `chcp 65001` or `bayan init pwsh`.",
+			Message:  "GetConsoleOutputCP unavailable.",
 		})
 	} else {
-		out = append(out, Finding{
-			Code:     "WIN_CODEPAGE_UTF8",
-			Severity: SeverityOK,
-			Message:  "Console output codepage is 65001 (UTF-8).",
-		})
+		cp, _, _ := procGetConsoleOutCP.Call()
+		if cp == 0 {
+			out = append(out, Finding{
+				Code:     "WIN_CODEPAGE_UNKNOWN",
+				Severity: SeverityWarn,
+				Message:  "No console attached (GetConsoleOutputCP returned 0).",
+			})
+		} else if cp != 65001 {
+			out = append(out, Finding{
+				Code:     "WIN_CODEPAGE_NOT_UTF8",
+				Severity: SeverityWarn,
+				Message:  fmt.Sprintf("Console output codepage is %d (not 65001 UTF-8); run `chcp 65001` or `bayan init pwsh`.", cp),
+			})
+		} else {
+			out = append(out, Finding{
+				Code:     "WIN_CODEPAGE_UTF8",
+				Severity: SeverityOK,
+				Message:  "Console output codepage is 65001 (UTF-8).",
+			})
+		}
 	}
 
 	if procReleasePseudoCon.Find() == nil {

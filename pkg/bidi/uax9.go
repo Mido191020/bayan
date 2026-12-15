@@ -48,7 +48,42 @@ func ReorderIndices(runes []rune, opts Options) []int {
 		return reorderWithIsolates(runes, opts)
 	}
 	levels, _ := ResolveLevels(runes, opts.BaseDir)
-	return reorderL2(levels)
+	order := make([]int, 0, n)
+	pStart := 0
+	for i := 0; i <= n; i++ {
+		if i == n || ClassOf(runes[i]) == ClassB {
+			if i > pStart {
+				subOrder := reorderL2(levels[pStart:i])
+				for _, idx := range subOrder {
+					order = append(order, pStart+idx)
+				}
+			}
+			if i < n {
+				order = append(order, i)
+			}
+			pStart = i + 1
+		}
+	}
+	return order
+}
+
+// ApplyL4Mirroring applies UAX #9 Rule L4: mirrors characters with a
+// Bidi_Mirroring_Glyph when their resolved embedding level is odd.
+func ApplyL4Mirroring(runes []rune, levels []uint8) []rune {
+	out := make([]rune, len(runes))
+	copy(out, runes)
+	limit := len(runes)
+	if len(levels) < limit {
+		limit = len(levels)
+	}
+	for i := 0; i < limit; i++ {
+		if levels[i]%2 == 1 {
+			if m := MirrorOf(out[i]); m != 0 {
+				out[i] = m
+			}
+		}
+	}
+	return out
 }
 
 // ResolveLevels runs UAX #9 (P2-P3, X1-X10, W1-W7, N0-N2, I1-I2, L1) on runes
@@ -75,6 +110,51 @@ func ResolveLevelsFromClasses(classes []BidiClass, baseDir Direction) ([]uint8, 
 }
 
 func resolveLevelsCore(runes []rune, origClasses []BidiClass, baseDir Direction) ([]uint8, uint8) {
+	n := len(origClasses)
+	if n == 0 {
+		if baseDir == DirRTL {
+			return nil, 1
+		}
+		return nil, 0
+	}
+
+	// Fast path: check if there are multiple paragraphs (ClassB before n-1).
+	hasSplit := false
+	for i := 0; i < n-1; i++ {
+		if origClasses[i] == ClassB {
+			hasSplit = true
+			break
+		}
+	}
+	if !hasSplit {
+		return resolveSingleParaCore(runes, origClasses, baseDir)
+	}
+
+	// UAX #9 P1: Split text into independent paragraphs on ClassB.
+	levels := make([]uint8, n)
+	var firstParaLevel uint8
+	first := true
+	start := 0
+	for i := 0; i < n; i++ {
+		if origClasses[i] == ClassB || i == n-1 {
+			end := i + 1
+			var subRunes []rune
+			if runes != nil {
+				subRunes = runes[start:end]
+			}
+			subLevels, pLvl := resolveSingleParaCore(subRunes, origClasses[start:end], baseDir)
+			copy(levels[start:end], subLevels)
+			if first {
+				firstParaLevel = pLvl
+				first = false
+			}
+			start = end
+		}
+	}
+	return levels, firstParaLevel
+}
+
+func resolveSingleParaCore(runes []rune, origClasses []BidiClass, baseDir Direction) ([]uint8, uint8) {
 	n := len(origClasses)
 	if n == 0 {
 		if baseDir == DirRTL {

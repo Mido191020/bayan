@@ -22,15 +22,25 @@ type LinkTable struct {
 func NewLinkTable() *LinkTable {
 	return &LinkTable{
 		links: []LinkEntry{{}},
-		index: map[string]uint16{"": 0},
+		index: make(map[string]uint16),
 	}
+}
+
+// Reset clears all interned links so a long-lived LinkTable never saturates.
+func (t *LinkTable) Reset() {
+	if t == nil {
+		return
+	}
+	t.links = t.links[:1]
+	clear(t.index)
+	t.next = 0
 }
 
 // Intern returns the LinkID for an OSC 8 (params, uri) pair.
 // If uri == "", it returns 0 (close link).
 // If params lacks "id=", it auto-assigns "id=bN" so split RTL/LTR fragments stay unified.
 func (t *LinkTable) Intern(params, uri string) uint16 {
-	if uri == "" || hasControlByte(params) || hasControlByte(uri) {
+	if t == nil || uri == "" || len(uri) > 4096 || strings.ContainsRune(params, ';') || hasControlByte(params) || hasControlByte(uri) {
 		return 0
 	}
 	rawKey := params + "\x00" + uri
@@ -57,8 +67,8 @@ func (t *LinkTable) Intern(params, uri string) uint16 {
 }
 
 func hasControlByte(s string) bool {
-	for i := 0; i < len(s); i++ {
-		if s[i] < 0x20 || s[i] == 0x7F {
+	for _, r := range s {
+		if r < 0x20 || r == 0x7F || (r >= 0x80 && r <= 0x9F) {
 			return true
 		}
 	}

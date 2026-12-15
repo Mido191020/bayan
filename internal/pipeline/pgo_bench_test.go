@@ -10,7 +10,7 @@ import (
 
 func BenchmarkASCIIFastPath(b *testing.B) {
 	p := vt.NewParser()
-	chunk := []byte("2026-12-14T13:00:00Z INFO server listening on 127.0.0.1:8080\n")
+	chunk := []byte("2026-12-14T13:00:00Z INFO server listening on 127.0.0.1:8080")
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
