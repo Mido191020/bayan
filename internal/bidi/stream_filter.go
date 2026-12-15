@@ -57,8 +57,9 @@ type StreamFilter struct {
 
 	buf           []byte // Line buffer in ModeAppendProse (field name kept for compaction test)
 	lineHasGlyphs bool   // True once buf contains non-control bytes on the current line
-	seqBuf        []byte // In-flight ESC/CSI/OSC sequence
-	oscDiscard    bool   // True when discarding an oversized untrusted OSC (e.g., OSC 52)
+	seqBuf              []byte // In-flight ESC/CSI/OSC sequence
+	interruptedOSCPrefix []byte // Outer OSC prefix deferred until inner OSC is validated
+	oscDiscard          bool   // True when discarding an oversized untrusted OSC (e.g., OSC 52)
 	outBuf        []byte // Reusable output scratch buffer for zero-alloc fast path
 
 	// Overflow & binary circuit-breakers.

@@ -30,7 +30,11 @@ func runDoctorWithIO(args []string, stdout, stderr io.Writer) int {
 
 	if *fix {
 		opts := doctor.DefaultFixOptions(*yes)
-		opts.Out = stdout
+		if *jsonOut {
+			opts.Out = stderr
+		} else {
+			opts.Out = stdout
+		}
 		if err := doctor.FixFontFiles(opts); err != nil {
 			fmt.Fprintf(stderr, "doctor --fix error: %v\n", err)
 			return 1

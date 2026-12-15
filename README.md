@@ -47,7 +47,7 @@
 # Option A: One-line PowerShell installer (release binary + SHA-256 verify + PATH)
 irm https://raw.githubusercontent.com/Mido191020/bayan/main/install.ps1 | iex
 
-# Option B: Scoop
+# Option B: Scoop (deferred until bucket PAT is configured)
 scoop bucket add bayan https://github.com/Mido191020/scoop-bayan
 scoop install bayan
 

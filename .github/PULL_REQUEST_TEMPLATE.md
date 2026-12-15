@@ -7,8 +7,9 @@
 - [ ] Documentation / Governance update
 
 ## AI & Verification Checklist (Required)
-- [ ] **AI Disclosure:** I did not use AI tools, OR I used AI tools and personally verified every line per [AI_POLICY.md](../AI_POLICY.md).
-- [ ] **Real Behavioral Tests:** Added/updated non-vacuous tests that fail without the fix and pass with it.
+- [ ] **No AI used:** I wrote all changes in this PR without AI assistance.
+- [ ] **AI used:** I used AI tools and personally verified every line per [AI_POLICY.md](../AI_POLICY.md).
+- [ ] **Real Behavioral Tests:** Added/updated non-vacuous tests that fail without the fix and pass with it (or `N/A` for doc-only PRs).
 - [ ] **Checks Pass:**
   - `gofmt -l .` is empty
   - `CGO_ENABLED=0 go vet ./...` passes

@@ -132,6 +132,8 @@ func fixTarget(path, label, jsonKey, fallbackSnippet string, yes bool, reader *b
 		if err := os.WriteFile(bakPath, raw, 0644); err != nil {
 			return fmt.Errorf("backup %s: %w", bakPath, err)
 		}
+	} else if statErr != nil {
+		return fmt.Errorf("stat backup %s: %w", bakPath, statErr)
 	}
 
 	if err := os.WriteFile(path, []byte(updated), 0644); err != nil {

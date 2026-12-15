@@ -26,9 +26,13 @@ jobs:
       - name: Embed Windows manifest (.syso)
         shell: pwsh
         run: |
+          $PSNativeCommandUseErrorActionPreference = $true
           go install github.com/akavel/rsrc@v0.10.2
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           rsrc -manifest cmd/bayan/bayan.exe.manifest -arch amd64 -o cmd/bayan/rsrc_windows_amd64.syso
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           rsrc -manifest cmd/bayan/bayan.exe.manifest -arch arm64 -o cmd/bayan/rsrc_windows_arm64.syso
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: goreleaser/goreleaser-action@v6
         with:
           version: "~> v2"

@@ -58,6 +58,7 @@ signs:
 
 scoops:
   - name: bayan
+    # Deferred until the scoop-bayan bucket PAT is configured in repository secrets.
     skip_upload: true
     repository:
       owner: Mido191020

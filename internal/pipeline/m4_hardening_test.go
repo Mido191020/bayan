@@ -3,6 +3,8 @@ package pipeline
 import (
 	"strings"
 	"testing"
+
+	"github.com/Mido191020/bayan/pkg/bidi"
 )
 
 func TestParseStyledLine_AccumulatesSGR(t *testing.T) {
@@ -77,5 +79,51 @@ func TestParseStyledLine_MidResetAndUnterminatedCSI(t *testing.T) {
 	}
 	if got := st.Get(styled[0].StyleID); got != "\x1b[1m" {
 		t.Fatalf("mid-sequence reset style = %q, want %q", got, "\x1b[1m")
+	}
+}
+
+func TestParseStyledLine_StripsUnsupportedEscapes(t *testing.T) {
+	styled, _, _ := ParseStyledLine("hi\x1bc\x1b(B\x1bPignored\x1b\\ok")
+	var b strings.Builder
+	for _, sr := range styled {
+		b.WriteRune(sr.Rune)
+	}
+	if b.String() != "hiok" {
+		t.Fatalf("expected %q, got %q", "hiok", b.String())
+	}
+}
+
+func TestParseStyledLine_ExtendedSGRZeroNotReset(t *testing.T) {
+	styled, st, _ := ParseStyledLine("\x1b[1;38;5;0;48;2;0;0;0mA")
+	if len(styled) != 1 {
+		t.Fatalf("expected 1 rune, got %d", len(styled))
+	}
+	want := "\x1b[1;38;5;0;48;2;0;0;0m"
+	if got := st.Get(styled[0].StyleID); got != want {
+		t.Fatalf("extended SGR style = %q, want %q", got, want)
+	}
+}
+
+func TestProcessStyledLine_CombiningMarksAndL4Mirroring(t *testing.T) {
+	// Arabic بَت: fatha (U+064E) must stay right after shaped ب, not jump to ت.
+	styled, st, lt := ParseStyledLine("بَت")
+	got := ProcessStyledLine(styled, st, bidi.Options{BaseDir: bidi.DirRTL}, lt)
+	runes := []rune(got)
+	fathaIdx := -1
+	for i, r := range runes {
+		if r == '\u064E' {
+			fathaIdx = i
+			break
+		}
+	}
+	if fathaIdx <= 0 {
+		t.Fatalf("fatha not attached to base glyph in %q (%U)", got, runes)
+	}
+	// Verify L4 mirroring in RTL context: "(مرحبا)" -> mirrored parens in visual order.
+	pStyled, pSt, pLt := ParseStyledLine("(مرحبا)")
+	pGot := ProcessStyledLine(pStyled, pSt, bidi.Options{BaseDir: bidi.DirRTL}, pLt)
+	if !strings.HasPrefix(pGot, "(") || !strings.HasSuffix(pGot, ")") {
+		// In RTL, logical '(' (idx 0) moves to end and mirrors to ')', logical ')' (end) moves to start and mirrors to '('
+		t.Fatalf("expected L4 mirrored parens in RTL output, got %q", pGot)
 	}
 }

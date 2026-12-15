@@ -134,10 +134,23 @@ try {
         if (-not $AlreadyInPath) {
             $NewUserPath = ($PathParts + $InstallDir) -join ";"
             if ($EnvKey) {
-                $EnvKey.SetValue("Path", $NewUserPath, [Microsoft.Win32.RegistryValueKind]::ExpandString)
+                $PathKind = [Microsoft.Win32.RegistryValueKind]::ExpandString
+                if ($EnvKey.GetValueNames() -contains "Path") {
+                    $PathKind = $EnvKey.GetValueKind("Path")
+                }
+                $EnvKey.SetValue("Path", $NewUserPath, $PathKind)
             } else {
                 [Environment]::SetEnvironmentVariable("Path", $NewUserPath, "User")
             }
+            # Broadcast WM_SETTINGCHANGE ("Environment") so new shells/apps see the updated PATH
+            if (-not ("Win32.NativeMethods" -as [type])) {
+                Add-Type -Namespace Win32 -Name NativeMethods -MemberDefinition @'
+[System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true, CharSet = System.Runtime.InteropServices.CharSet.Auto)]
+public static extern System.IntPtr SendMessageTimeout(System.IntPtr hWnd, uint Msg, System.UIntPtr wParam, string lParam, uint fuFlags, uint uTimeout, out System.UIntPtr lpdwResult);
+'@
+            }
+            $Res = [System.UIntPtr]::Zero
+            [void][Win32.NativeMethods]::SendMessageTimeout([System.IntPtr]0xffff, 0x001A, [System.UIntPtr]::Zero, "Environment", 2, 5000, [ref]$Res)
             Write-Host "Added $InstallDir to User PATH." -ForegroundColor Green
         } else {
             Write-Host "$InstallDir is already in User PATH." -ForegroundColor DarkGray
@@ -162,7 +175,7 @@ try {
         profiles = @(
             @{
                 name        = "Bayan (Arabic / RTL)"
-                commandline = "$ShellExe -NoExit -Command `"[Console]::InputEncoding = [Console]::OutputEncoding = `$OutputEncoding = [System.Text.UTF8Encoding]::new()`""
+                commandline = "`"$ShellExe`" -NoExit -Command `"[Console]::InputEncoding = [Console]::OutputEncoding = `$OutputEncoding = [System.Text.UTF8Encoding]::new()`""
                 font        = @{
                     face = "Cascadia Mono, Courier New"
                 }

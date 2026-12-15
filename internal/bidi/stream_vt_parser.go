@@ -39,12 +39,22 @@ func (f *StreamFilter) stepByte(b byte, now time.Time) error {
 			f.vtState = vtGround
 			return f.dispatchSeq(now)
 		}
-		// Aborted OSC before new ESC sequence: flush OSC prefix without trailing 0x1B,
-		// unless it is an untrusted OSC 52 or color-query sequence.
+		// Aborted OSC before new ESC sequence: if interrupted by a nested OSC
+		// (\x1b]), defer the prefix until we know the inner OSC is not blocked
+		// so stripping an inner blocked OSC cannot stitch fragments into OSC 52.
 		if f.oscDiscard || isBlockedOSC(f.seqBuf) {
 			f.oscDiscard = false
+			f.interruptedOSCPrefix = f.interruptedOSCPrefix[:0]
 		} else if len(f.seqBuf) > 1 {
-			f.routeRaw(f.seqBuf[:len(f.seqBuf)-1], false)
+			if b == ']' {
+				f.interruptedOSCPrefix = append(f.interruptedOSCPrefix[:0], f.seqBuf[:len(f.seqBuf)-1]...)
+			} else {
+				if len(f.interruptedOSCPrefix) > 0 {
+					f.routeRaw(f.interruptedOSCPrefix, false)
+					f.interruptedOSCPrefix = f.interruptedOSCPrefix[:0]
+				}
+				f.routeRaw(f.seqBuf[:len(f.seqBuf)-1], false)
+			}
 		}
 		f.seqBuf = append(f.seqBuf[:0], 0x1B)
 		f.vtState = vtEscape
@@ -86,6 +96,7 @@ func (f *StreamFilter) stepByte(b byte, now time.Time) error {
 	// Global 7-bit Anywhere transitions (never treat 0x80-0x9F as C1 in UTF-8).
 	switch b {
 	case 0x18, 0x1A: // CAN, SUB
+		f.interruptedOSCPrefix = f.interruptedOSCPrefix[:0]
 		if f.vtState != vtGround {
 			if f.oscDiscard || isBlockedOSC(f.seqBuf) {
 				f.oscDiscard = false
@@ -309,7 +320,13 @@ func (f *StreamFilter) dispatchSeq(now time.Time) error {
 
 	// Strip untrusted OSC 52 clipboard-write and OSC 10/11/12/4 color-query sequences.
 	if isBlockedOSC(seq) {
+		f.interruptedOSCPrefix = f.interruptedOSCPrefix[:0]
 		return nil
+	}
+
+	if len(f.interruptedOSCPrefix) > 0 {
+		f.routeRaw(f.interruptedOSCPrefix, false)
+		f.interruptedOSCPrefix = f.interruptedOSCPrefix[:0]
 	}
 
 	// OSC (\x1b]...) and other ESC sequences

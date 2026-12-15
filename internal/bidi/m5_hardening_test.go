@@ -81,3 +81,18 @@ func TestStripBlockedOSCs_NestedFragmentJoining(t *testing.T) {
 		t.Fatalf("expected %q, got %q", "ok", got)
 	}
 }
+
+func TestStreamFilter_InterruptedOSCPrefixDiscardedOnBlockedInnerOSC(t *testing.T) {
+	var out bytes.Buffer
+	f := NewStreamFilter(80, &out)
+	if _, err := f.Write([]byte("\x1b]5\x1b]10;?\x072;c;YQ==\x07ok\n")); err != nil {
+		t.Fatal(err)
+	}
+	got := out.String()
+	if strings.Contains(got, "\x1b]52") {
+		t.Fatalf("interrupted OSC prefix stitched into OSC 52: %q", got)
+	}
+	if !strings.Contains(got, "ok") {
+		t.Fatalf("expected output to contain %q, got %q", "ok", got)
+	}
+}
