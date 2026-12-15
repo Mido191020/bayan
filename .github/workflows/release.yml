@@ -33,7 +33,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           rsrc -manifest cmd/bayan/bayan.exe.manifest -arch arm64 -o cmd/bayan/rsrc_windows_arm64.syso
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - uses: goreleaser/goreleaser-action@v6
+      - uses: goreleaser/goreleaser-action@v7
         with:
           version: "~> v2"
           args: release --clean
