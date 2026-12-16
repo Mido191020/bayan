@@ -1,3 +1,6 @@
+> [!IMPORTANT]
+> **bayan v1 is stable & frozen (maintenance-only).** Active development and the full new release (`CGO_ENABLED=0`, 8 Perso-Arabic scripts, WASM engine, Go SDK, and security hardening) have moved to **[Mido191020/bayan-v2](https://github.com/Mido191020/bayan-v2)**.
+
 <div align="center">
 
 # بيان · `bayan`
