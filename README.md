@@ -1,141 +1,112 @@
+# Bayan · بيان
+
+Read Arabic, Persian and Urdu alongside code, paths and commands in Windows terminals.
+Bayan uses Windows ConPTY, Unicode bidirectional ordering (UAX #9) and contextual letter shaping to display shell and AI CLI output in place. It ships as a single Go executable with no external runtime dependencies (`CGO_ENABLED=0`).
+
 > [!IMPORTANT]
-> **bayan v1 is stable & frozen (maintenance-only).** Active development and the full new release (`CGO_ENABLED=0`, 8 Perso-Arabic scripts, WASM engine, Go SDK, and security hardening) have moved to **[Mido191020/bayan-v2](https://github.com/Mido191020/bayan-v2)**.
+> **[Bayan v2 is in active development](https://github.com/Mido191020/bayan-v2).** Head there for the cross-platform CLI, pure-Go SDK and WebAssembly work for xterm.js.
+> This repository remains the official home of **[stable v1 releases](https://github.com/Mido191020/bayan/releases/latest)** for Windows users.
 
-<div align="center">
+[3-step quickstart](#3-step-quickstart) · [Usage](#usage) · [Limitations](#limitations) · [CLI reference](docs/QUICKSTART.md) · [Changelog](CHANGELOG.md)
 
-# بيان · `bayan`
+**بالعربية** — يعرض «بيان» النصوص العربية والفارسية والأردية في الطرفية بحروف متصلة، ويحافظ على ترتيب الأوامر ومسارات الملفات داخل السطر نفسه.
 
-**Fix broken Arabic RTL & letter shaping directly inside Windows Terminal, VS Code, and PowerShell.**
-*One zero-dependency Go binary. No browser windows. No C libraries. No binary patching.*
+![Windows Terminal showing the same Arabic output before and after Bayan joins letters and reorders the line](docs/assets/before-after.png)
 
-[![CI](https://github.com/Mido191020/bayan/actions/workflows/ci.yml/badge.svg)](https://github.com/Mido191020/bayan/actions/workflows/ci.yml)
-[![Latest Release](https://img.shields.io/github/v/release/Mido191020/bayan?sort=semver)](https://github.com/Mido191020/bayan/releases)
-[![License: MIT](https://img.shields.io/github/license/Mido191020/bayan)](./LICENSE)
-[![Go Version](https://img.shields.io/github/go-mod/go-version/Mido191020/bayan)](./go.mod)
+## Which version should I use?
 
-[Quickstart](#3-step-quickstart) · [What Works vs. Limits](#what-works-today-vs-known-limitations) · [Full Guide & Flags](./docs/QUICKSTART.md) · [Architecture](./docs/architecture/ARCHITECTURE.md)
-
-</div>
-
-![bayan before and after Arabic RTL rendering in Windows Terminal](./docs/assets/before-after.png)
-
-<details>
-<summary><strong>More real-world output:</strong> Tashkeel, Windows paths, JSON, <code>git commit</code>, Lam-Alef &amp; colored streaming</summary>
-
-![bayan real-world Arabic showcase with tashkeel, Windows paths, JSON, git commit, and live streaming](./docs/assets/showcase.png)
-
-</details>
-
-> **بالعربية:** أداة طرفية خالصة (ملف `.exe` واحد بدون متصفح أو تبعيات خارجية) تصلح عرض اللغة العربية والتشكيل ولام ألف والنصوص التقنية المختلطة مباشرة داخل Windows Terminal و VS Code و PowerShell.
-
----
-
-## What Works Today vs. Known Limitations
-
-| Status | Scenarios | Notes |
+| | Bayan v1 (this repository) | [Bayan v2](https://github.com/Mido191020/bayan-v2) |
 |---|---|---|
-| **Works Today** | **Piped CLI output** (`git log \| bayan -`, `claude -p "..." \| bayan -`, Python/Node scripts) | Retains line separation (`\r\n` normalized to `\n`); shapes Arabic/Persian/Urdu, Lam-Alef (`لا`), and Tashkeel. |
-| **Works Today** | **Line-streaming commands** (`bayan run pwsh`, `bayan run <cmd>`, `bayan agy`) | Live ConPTY wrapper with automatic nested-run protection (`BAYAN_ACTIVE=1`); `Ctrl+Y` copies the latest **AGY** assistant response in clean logical Unicode. |
-| **Works Today** | **Mixed RTL/LTR technical text, ANSI colors & links** | Isolates Windows/Unix paths, URLs, JSON, and CLI flags (UTS #55); preserves SGR colors and OSC 8 hyperlinks. |
-| **Works Today** | **Safe terminal font repair** (`bayan doctor --fix`) | Appends `Courier New` fallback in Windows Terminal & VS Code `settings.json` with `[y/N]` prompt, JSONC comment preservation, and `.bayan.bak` backup. |
-| **Known Limitation** | **Full-screen interactive TUIs** (interactive `claude`, `codex`, `vim`, `less`) | Full-screen apps entering Alt-Screen (`?1049h`) or detected redraw sequences pass through untouched so scrollback and layouts never corrupt. Pass `--bidi-mode=off` when guaranteed untouched pass-through is needed, or pipe print mode (`claude -p "..." \| bayan -`). |
+| Choose it for | Reading command output on Windows | Building RTL support into an app or terminal |
+| Status | [v0.4.2](https://github.com/Mido191020/bayan/releases/tag/v0.4.2) · stable, maintenance only | Preview · active development |
+| Runtime | Windows ConPTY wrapper and text filter | Cross-platform CLI, Go SDK and WASM engine |
+| Security | Filters selected terminal escapes in rendered output | Dedicated escape and BiDi sanitizer (`bayan-guard`) planned |
+| License | [MIT](LICENSE) | [MIT](https://github.com/Mido191020/bayan-v2/blob/main/LICENSE) |
 
----
+For Go integrations, start with [`pkg/bidi`](https://github.com/Mido191020/bayan-v2/tree/main/pkg/bidi) for text ordering and [`pkg/shaper`](https://github.com/Mido191020/bayan-v2/tree/main/pkg/shaper) for letter forms. The v2 VT parser is internal. For browser terminals, see the [WASM engine](https://github.com/Mido191020/bayan-v2/tree/main/cmd/bayan-wasm).
 
-## 3-Step Quickstart
+## 3-step quickstart
 
-### 1. Install (Zero Admin Required)
+### 1. Install Bayan
+
+In PowerShell, use [Scoop](https://github.com/Mido191020/scoop-bayan) to install the stable CLI.
 
 ```powershell
-# Option A: One-line PowerShell installer (release binary + SHA-256 verify + PATH)
-irm https://raw.githubusercontent.com/Mido191020/bayan/main/install.ps1 | iex
-
-# Option B: Scoop (deferred until bucket PAT is configured)
 scoop bucket add bayan https://github.com/Mido191020/scoop-bayan
 scoop install bayan
-
-# Option C: Go 1.24+
-go install github.com/Mido191020/bayan/cmd/bayan@latest
 ```
 
-<details>
-<summary>Build from source</summary>
+Alternatively, download the [Windows ZIP for AMD64 or ARM64](https://github.com/Mido191020/bayan/releases/tag/v0.4.2), extract it and add the folder containing `bayan.exe` to your `PATH`. With Go 1.24 or later, you can install the same release from source.
 
 ```powershell
-git clone https://github.com/Mido191020/bayan.git
-Set-Location bayan
-$env:CGO_ENABLED = "0"
-go build -ldflags="-s -w" -o bayan.exe .\cmd\bayan
+go install github.com/Mido191020/bayan/cmd/bayan@v0.4.2
 ```
+
+### 2. Check your terminal font
+
+```powershell
+bayan doctor
+```
+
+Bayan needs a font or fallback that covers Arabic Presentation Forms-B, including the lam-alef ligature (`U+FEFB`). If you see empty boxes, check the font coverage reported by `doctor`. If the letters appear but words run in the wrong direction, compare the demo below with your application. The font check alone cannot diagnose text ordering.
+
+On Windows, `bayan doctor --fix` can add Courier New as a fallback in Windows Terminal or VS Code. It asks before editing and saves a `settings.json.bayan.bak` backup. If the font key is absent, it prints a snippet you can apply manually.
+
+### 3. Try a mixed line
+
+```powershell
+bayan demo
+'افتح الملف C:\src\main.go ثم شغّل go test' | bayan -
+```
+
+Look for joined Arabic letters. The path `C:\src\main.go` and command `go test` should each read left to right.
+
+## Usage
+
+Use `bayan -` for a single stream of text, or `bayan run` to wrap a shell on Windows.
+
+```powershell
+git log -n 10 --oneline | bayan -
+claude -p "اشرح آخر تعديل باختصار" | bayan -
+bayan render .\notes.md
+bayan run pwsh
+```
+
+For Claude Code, Codex, Gemini CLI or OpenCode, choose a mode that prints plain text and pipe its output through `bayan -`. The filter works on the resulting text stream, so it needs no integration with the AI service.
+
+Bayan shapes Arabic, Persian and Urdu letters, handles lam-alef and Arabic vowel marks, and keeps technical spans such as URLs and flags readable. It preserves ANSI colors and OSC 8 hyperlinks.
+
+<details>
+<summary>See examples with vowel marks, paths, JSON and colored output</summary>
+
+![Arabic terminal examples with technical text and streaming output](docs/assets/showcase.png)
 
 </details>
 
-### 2. Fix Terminal Font Gaps (`bayan doctor --fix`)
+## Limitations
 
-Stock Windows Terminal uses `Cascadia Mono`, which omits Arabic Presentation Forms-B (`U+FE70–U+FEFF`). Run this once right after installing:
+- **Full-screen apps.** Bayan passes alternate-screen output through unchanged to preserve cursor positions. In an editor such as Vim, use its own Arabic support (`vim -A` where available). Interactive AI dashboards may also bypass shaping.
+- **Unix shells.** On Linux and macOS, `bayan run` launches the command directly. Pipe text through `bayan -` to transform it.
+- **Screen readers and data processing.** Visual output can differ from the original Unicode text. Keep the original stream for scripts and search. Use `bayan run --a11y pwsh` for logical-order output with a screen reader.
 
-```powershell
-bayan doctor --fix
-```
+## Architecture
 
-This checks Windows Terminal (`face`) and VS Code (`terminal.integrated.fontFamily`) `settings.json`: when a font key exists, it asks `[y/N]` before appending `Courier New` as an Arabic fallback (leaving your English font unchanged), preserves JSONC comments, and saves a `settings.json.bayan.bak` backup. When an existing `settings.json` has no font key yet, `--fix` prints a JSON snippet for manual pasting without modifying the file or creating a backup.
+On Windows, the [ConPTY wrapper](internal/pty) captures output from the child process. The [text pipeline](internal/bidi) separates terminal controls from text, protects left-to-right spans, and applies contextual shaping and bidirectional ordering before writing to the terminal.
 
-### 3. Pipe or Run
+See the [architecture guide](docs/architecture/ARCHITECTURE.md), [design notes](docs/architecture/DESIGN.md) and [verification matrix](docs/VERIFICATION_MATRIX.md).
 
-```powershell
-# Verify rendering in 5 seconds
-bayan demo
+## Privacy and code signing
 
-# Pipe any CLI or AI print output
-git log -n 10 --oneline | bayan -
-claude -p "اشرح git rebase باختصار" | bayan -
+Bayan processes terminal text locally and collects no telemetry. Commands you run through Bayan, including AI clients, may communicate with their own services.
 
-# Wrap a live streaming shell or command
-bayan run pwsh
-bayan render .\notes.md
-```
+The project has applied for free code signing through [SignPath.io](https://signpath.io/) and the [SignPath Foundation](https://signpath.org/). The maintainer [@Mido191020](https://github.com/Mido191020) reviews and approves releases.
 
----
+## Contributing and security
 
-## More Documentation
+For rendering issues, include a minimal input, expected output, terminal and font. Remove secrets from examples and screenshots. See the [contribution guide](CONTRIBUTING.md) and [code of conduct](CODE_OF_CONDUCT.md).
 
-- **[docs/QUICKSTART.md](./docs/QUICKSTART.md)** — Advanced flags (`--width`, `--bidi-mode`, `--accessible`), environment variables (`BAYAN_ACTIVE`, `BAYAN_BIDI_MODE`, `BAYAN_A11Y`), `bayan watch` / `bayan last --copy`, `bayan init pwsh`, and troubleshooting.
-- **[docs/architecture/ARCHITECTURE.md](./docs/architecture/ARCHITECTURE.md)** & **[DESIGN.md](./docs/architecture/DESIGN.md)** — 6-stage pure-Go pipeline (`pkg/bidi`, `pkg/shaper`, `pkg/vt`), security & screen-reader guards, and zero-alloc ASCII fast-path benchmarks (`~18.8 µs/op` per 80-col Arabic line).
-- **[docs/VERIFICATION_MATRIX.md](./docs/VERIFICATION_MATRIX.md)** — Adversarial & torture suites, ConPTY tests, and fuzzing targets (`go test -race ./...`).
+Report vulnerabilities privately using the [security policy](SECURITY.md).
 
-## Accessibility (Screen-Reader First)
+## License
 
-Most terminal Arabic/RTL workarounds reverse characters visually and emit Unicode Presentation Forms (`U+FE70–U+FEFF`), which breaks screen readers (NVDA, JAWS, Windows Narrator) and turns terminal output into unreadable gibberish for blind and visually impaired developers.
-
-Bayan is designed to stay accessible out of the box:
-- **Automatic detection on Windows:** Detects active screen readers via Windows accessibility APIs and automatically switches to logical-order passthrough.
-- **Explicit override:** Pass `--a11y` (or `--accessible`) or set `BAYAN_ACCESSIBLE=1` to force clean, logical-order UTF-8 output so screen readers pronounce Arabic and mixed Arabic/English text naturally.
-- **Security in `--a11y` mode:** In `render`, `last`, and `watch`, `--a11y` strips blocked OSC sequences (such as OSC 52 clipboard writes and color queries) while preserving clean, logical-order UTF-8; live `bayan run --a11y` uses direct passthrough for native screen-reader compatibility.
-
-## RTL Language Support & Roadmap
-
-Bayan's core engine implements the Unicode Bidirectional Algorithm (UAX #9) and UTS #55 technical-span isolation, laying the groundwork for multiple right-to-left developer communities:
-
-| Language | Status | Notes |
-| :--- | :--- | :--- |
-| **Arabic (العربية)** | **Supported (v1.0)** | Full contextual shaping, Lam-Alef ligatures, Quranic marks, mixed code/path isolation |
-| **Persian / Farsi (فارسی)** | **In Progress (v1.1 Roadmap)** | Shares UAX #9 & Arabic-script shaping; dedicated golden test vectors for Persian letters (`پ`, `چ`, `ژ`, `گ`, `ک`, `ی`) and `docs/i18n/fa/` quickstart planned next |
-| **Hebrew (עברית) & Urdu (اردو)** | **Planned** | UAX #9 reordering supported; language-specific test suites and guides on the roadmap |
-
-Contributions of native golden test cases (especially for Persian/Farsi) are welcome—see [CONTRIBUTING.md](CONTRIBUTING.md).
-
-## Privacy & Code Signing Policy
-
-- **Privacy Policy:** Bayan runs 100% locally and offline. It collects **zero telemetry**, makes **zero network requests**, and never transmits terminal input, output, or clipboard contents to any third party.
-- **Code Signing Policy:** Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/) *(application submitted)*. Release binaries are built reproducibly from public source via GitHub Actions with maintainer review and approval (`Authors / Reviewers / Approvers`: `@Mido191020`).
-
-## Uninstall / Rollback
-
-- Delete `bayan.exe` (and remove the optional snippet from `$PROFILE` if you ran `bayan init pwsh`).
-- Restore original terminal settings anytime from `settings.json.bayan.bak`.
-
-## Contributing, Security & License
-
-Contributions and gnarly Arabic/RTL edge cases are welcome — see [CONTRIBUTING.md](./CONTRIBUTING.md), [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md), [SECURITY.md](./SECURITY.md), and [CHANGELOG.md](./CHANGELOG.md).
-
-Licensed under the **MIT License** ([LICENSE](./LICENSE)).
+Bayan is released under the [MIT License](LICENSE).
