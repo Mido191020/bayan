@@ -27,7 +27,7 @@ const (
 )
 type Options struct {
 	BaseDir     Direction
-	IsolateTech bool // UTS #55 URLs, paths (C:\dev\bayan), JSON keys, CLI flags
+	IsolateTech bool // UTS #55 URLs, paths (C:\projects\app), JSON keys, CLI flags
 	UseBarriers bool // Split on │ ┃ ║ vertical dividers before reordering
 }
 // ReorderIndices returns visual->logical index mapping (len == len(runes)).

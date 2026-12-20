@@ -16,7 +16,7 @@ builds:
       - -trimpath
       - -pgo=cmd/bayan/default.pgo
     ldflags:
-      - -s -w -X main.version={{.Tag}}
+      - -s -w -X main.version=v{{.Version}}
     goos:
       - linux
       - darwin
@@ -37,7 +37,7 @@ builds:
       - -pgo=cmd/bayan/default.pgo
     # NEVER pass -s -w, UPX, or garble on Windows (Defender Wacatac!ml false-positive ban)
     ldflags:
-      - -X main.version={{.Tag}}
+      - -X main.version=v{{.Version}}
     goos:
       - windows
     goarch:
@@ -52,7 +52,7 @@ archives:
       - goos: windows
         formats:
           - zip
-    name_template: "{{ .ProjectName }}_{{ .Tag }}_{{ .Os }}_{{ .Arch }}"
+    name_template: "{{ .ProjectName }}_v{{ .Version }}_{{ .Os }}_{{ .Arch }}"
 
 checksum:
   name_template: "checksums.txt"
@@ -83,7 +83,7 @@ scoops:
     description: "Pure Go Arabic/RTL Terminal & BiDi Filter"
     license: MIT
 
-brews:
+homebrew_casks:
   - name: bayan
     skip_upload: true
     repository:
@@ -92,8 +92,6 @@ brews:
     homepage: "https://github.com/Mido191020/bayan"
     description: "Pure Go Arabic/RTL Terminal & BiDi Filter"
     license: MIT
-    test: |
-      system "#{bin}/bayan", "--version"
 
 winget:
   - name: Bayan

@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"syscall"
 
@@ -25,7 +26,18 @@ import (
 	pkgbidi "github.com/Mido191020/bayan/pkg/bidi"
 )
 
-var version = "v0.4.0"
+var version string
+
+// GoReleaser sets version with -X. A plain go install embeds it in the module info.
+func init() {
+	if version != "" {
+		return
+	}
+	version = "dev"
+	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" && info.Main.Version != "(devel)" {
+		version = info.Main.Version
+	}
+}
 
 func main() {
 	term.InitConsole()

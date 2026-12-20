@@ -35,8 +35,8 @@
 | **Platforms** | Windows (ConPTY) | Windows (ConPTY), Linux (PTY), macOS (PTY), Browser/WASM |
 | **Scripts** | Arabic | 8 Perso-Arabic scripts (`ar`, `fa`, `ur`, `ckb`, `ps`, `sd`, `ms-Arab`, `ug`) |
 | **BiDi & Shaping** | Practical Arabic shaper + BiDi proxy | Unicode 18.0.0 UAX #9 BiDi + contextual shaper + VT shadow grid |
-| **Developer APIs** | CLI only | CLI (`cmd/bayan-v2`), Go SDK (`pkg/bidi`, `pkg/shaper`), WASM (`cmd/bayan-wasm`) |
-| **Best for** | Ready-to-download Windows `.zip` / `install.ps1` Arabic CLI | Cross-platform shells, 8-script support, Go SDK embedding, or WASM integration |
+| **Developer APIs** | CLI and importable Go packages (`pkg/bidi`, `pkg/shaper`, `pkg/vt`) | CLI (`cmd/bayan-v2`), Go SDK (`pkg/bidi`, `pkg/shaper`), WASM (`cmd/bayan-wasm`) |
+| **Best for** | Ready-to-download Windows `.zip` / `install.ps1` Arabic CLI | Cross-platform shells, 8-script support, new Go SDK integrations, or WASM integration |
 
 ---
 
@@ -65,6 +65,8 @@ irm https://raw.githubusercontent.com/Mido191020/bayan/main/install.ps1 | iex
 
 # Option C: Go 1.24+
 go install github.com/Mido191020/bayan/cmd/bayan@v0.4.2
+# This tag reports v0.4.0 via --version. Check the installed module instead.
+go version -m (Get-Command bayan.exe).Source
 ```
 
 <details>

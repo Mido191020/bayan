@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Linked the AI contribution policy from the pull request template using the full repository URL.
+
 ## [0.4.2] - 2026-12-15
 
 ### Added
@@ -17,7 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - Hardened VT500/OSC 52/C1/UTF-8 stream parsing, ConPTY shutdown races, DLL loader hardening, and piped multi-line preservation (`BAYAN_ACTIVE=1`).
 - Multi-row wrapped table cells, narrow table clamping, and nested OSC fragment isolation.
-- Upgraded `goreleaser/goreleaser-action` and fixed `AI_POLICY.md` PR template link.
+- Upgraded `goreleaser/goreleaser-action`.
 
 ## [0.4.1] - 2026-12-14
 

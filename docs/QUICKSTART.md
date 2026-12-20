@@ -14,6 +14,8 @@ irm https://raw.githubusercontent.com/Mido191020/bayan/main/install.ps1 | iex
 
 # Option B: Go (1.24+)
 go install github.com/Mido191020/bayan/cmd/bayan@v0.4.2
+# This tag reports v0.4.0 via --version. Check the installed module instead.
+go version -m (Get-Command bayan.exe).Source
 ```
 
 ---
