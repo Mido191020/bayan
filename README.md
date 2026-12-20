@@ -1,21 +1,20 @@
-> [!IMPORTANT]
-> **bayan v1 is stable & frozen (maintenance-only).** Active development and the full new release (`CGO_ENABLED=0`, 8 Perso-Arabic scripts, WASM engine, Go SDK, and security hardening) have moved to **[Mido191020/bayan-v2](https://github.com/Mido191020/bayan-v2)**.
-
 <div align="center">
 
-# بيان · `bayan`
+# بيان · `bayan` (v1)
 
-**Fix broken Arabic RTL & letter shaping directly inside Windows Terminal, VS Code, and PowerShell.**
-*One zero-dependency Go binary. No browser windows. No C libraries. No binary patching.*
+**Stable Windows ConPTY Arabic RTL & letter-shaping CLI for Windows Terminal, VS Code, and PowerShell.**
+*Single pure-Go (`CGO_ENABLED=0`) binary. Zero external dependencies. No WSL2. No terminal patches.*
 
 [![CI](https://github.com/Mido191020/bayan/actions/workflows/ci.yml/badge.svg)](https://github.com/Mido191020/bayan/actions/workflows/ci.yml)
 [![Latest Release](https://img.shields.io/github/v/release/Mido191020/bayan?sort=semver)](https://github.com/Mido191020/bayan/releases)
 [![License: MIT](https://img.shields.io/github/license/Mido191020/bayan)](./LICENSE)
 [![Go Version](https://img.shields.io/github/go-mod/go-version/Mido191020/bayan)](./go.mod)
 
-[Quickstart](#3-step-quickstart) · [What Works vs. Limits](#what-works-today-vs-known-limitations) · [Full Guide & Flags](./docs/QUICKSTART.md) · [Architecture](./docs/architecture/ARCHITECTURE.md)
+[Which Version? (v1 vs v2)](#which-version-should-i-use-v1-vs-v2) · [Quickstart](#3-step-quickstart) · [Full Guide & Flags](./docs/QUICKSTART.md) · [Architecture](./docs/architecture/ARCHITECTURE.md)
 
 </div>
+
+> **بالعربية:** أداة طرفية مستقرة لنظام ويندوز (ملف `.exe` واحد بدون تبعيات خارجية أو WSL2) تصلح عرض اللغة العربية والتشكيل ولام ألف والنصوص التقنية المختلطة مباشرة داخل Windows Terminal و VS Code و PowerShell.
 
 ![bayan before and after Arabic RTL rendering in Windows Terminal](./docs/assets/before-after.png)
 
@@ -26,15 +25,26 @@
 
 </details>
 
-> **بالعربية:** أداة طرفية خالصة (ملف `.exe` واحد بدون متصفح أو تبعيات خارجية) تصلح عرض اللغة العربية والتشكيل ولام ألف والنصوص التقنية المختلطة مباشرة داخل Windows Terminal و VS Code و PowerShell.
+---
+
+## Which version should I use? (`v1` vs `v2`)
+
+| Aspect | [`Mido191020/bayan`](https://github.com/Mido191020/bayan) (`v1` — `v0.4.2`) | [`Mido191020/bayan-v2`](https://github.com/Mido191020/bayan-v2) (`v2` — active) |
+| --- | --- | --- |
+| **Status** | Stable maintenance (Windows ConPTY CLI) | Active development (CLI, Go SDK, WASM engine) |
+| **Platforms** | Windows (ConPTY) | Windows (ConPTY), Linux (PTY), macOS (PTY), Browser/WASM |
+| **Scripts** | Arabic | 8 Perso-Arabic scripts (`ar`, `fa`, `ur`, `ckb`, `ps`, `sd`, `ms-Arab`, `ug`) |
+| **BiDi & Shaping** | Practical Arabic shaper + BiDi proxy | Unicode 18.0.0 UAX #9 BiDi + contextual shaper + VT shadow grid |
+| **Developer APIs** | CLI only | CLI (`cmd/bayan-v2`), Go SDK (`pkg/bidi`, `pkg/shaper`), WASM (`cmd/bayan-wasm`) |
+| **Best for** | Ready-to-download Windows `.zip` / `install.ps1` Arabic CLI | Cross-platform shells, 8-script support, Go SDK embedding, or WASM integration |
 
 ---
 
 ## What Works Today vs. Known Limitations
 
 | Status | Scenarios | Notes |
-|---|---|---|
-| **Works Today** | **Piped CLI output** (`git log \| bayan -`, `claude -p "..." \| bayan -`, Python/Node scripts) | Retains line separation (`\r\n` normalized to `\n`); shapes Arabic/Persian/Urdu, Lam-Alef (`لا`), and Tashkeel. |
+| --- | --- | --- |
+| **Works Today** | **Piped CLI output** (`git log \| bayan -`, `claude -p "..." \| bayan -`, Python/Node scripts) | Retains line separation (`\r\n` normalized to `\n`); shapes Arabic, Lam-Alef (`لا`), and Tashkeel. |
 | **Works Today** | **Line-streaming commands** (`bayan run pwsh`, `bayan run <cmd>`, `bayan agy`) | Live ConPTY wrapper with automatic nested-run protection (`BAYAN_ACTIVE=1`); `Ctrl+Y` copies the latest **AGY** assistant response in clean logical Unicode. |
 | **Works Today** | **Mixed RTL/LTR technical text, ANSI colors & links** | Isolates Windows/Unix paths, URLs, JSON, and CLI flags (UTS #55); preserves SGR colors and OSC 8 hyperlinks. |
 | **Works Today** | **Safe terminal font repair** (`bayan doctor --fix`) | Appends `Courier New` fallback in Windows Terminal & VS Code `settings.json` with `[y/N]` prompt, JSONC comment preservation, and `.bayan.bak` backup. |
@@ -47,32 +57,33 @@
 ### 1. Install (Zero Admin Required)
 
 ```powershell
-# Option A: One-line PowerShell installer (release binary + SHA-256 verify + PATH)
+# Option A: One-line PowerShell installer (release binary + SHA-256 verify + User PATH)
 irm https://raw.githubusercontent.com/Mido191020/bayan/main/install.ps1 | iex
 
-# Option B: Scoop (deferred until bucket PAT is configured)
-scoop bucket add bayan https://github.com/Mido191020/scoop-bayan
-scoop install bayan
+# Option B: Download prebuilt Windows .zip from GitHub Releases
+# https://github.com/Mido191020/bayan/releases/tag/v0.4.2
 
 # Option C: Go 1.24+
-go install github.com/Mido191020/bayan/cmd/bayan@latest
+go install github.com/Mido191020/bayan/cmd/bayan@v0.4.2
 ```
 
 <details>
-<summary>Build from source</summary>
+<summary>Build from source (Defender-safe Windows build)</summary>
 
 ```powershell
 git clone https://github.com/Mido191020/bayan.git
 Set-Location bayan
 $env:CGO_ENABLED = "0"
-go build -ldflags="-s -w" -o bayan.exe .\cmd\bayan
+go build -trimpath -o bayan.exe .\cmd\bayan
 ```
+
+> **Note:** Do not strip symbols or pack Windows `.exe` builds (avoid `-s -w`, UPX, or garble), as stripped Go binaries can trigger Windows Defender `Wacatac!ml` false positives.
 
 </details>
 
 ### 2. Fix Terminal Font Gaps (`bayan doctor --fix`)
 
-Stock Windows Terminal uses `Cascadia Mono`, which omits Arabic Presentation Forms-B (`U+FE70–U+FEFF`). Run this once right after installing:
+Stock Windows Terminal uses **`Cascadia Mono`**, which omits Arabic Presentation Forms-B (`U+FE70–U+FEFF`). Pair it with an Arabic fallback font such as **`Courier New`** or **`Noto Sans Mono`** by running:
 
 ```powershell
 bayan doctor --fix
@@ -97,32 +108,29 @@ bayan render .\notes.md
 
 ---
 
-## More Documentation
+## Language Support
 
-- **[docs/QUICKSTART.md](./docs/QUICKSTART.md)** — Advanced flags (`--width`, `--bidi-mode`, `--accessible`), environment variables (`BAYAN_ACTIVE`, `BAYAN_BIDI_MODE`, `BAYAN_A11Y`), `bayan watch` / `bayan last --copy`, `bayan init pwsh`, and troubleshooting.
-- **[docs/architecture/ARCHITECTURE.md](./docs/architecture/ARCHITECTURE.md)** & **[DESIGN.md](./docs/architecture/DESIGN.md)** — 6-stage pure-Go pipeline (`pkg/bidi`, `pkg/shaper`, `pkg/vt`), security & screen-reader guards, and zero-alloc ASCII fast-path benchmarks (`~18.8 µs/op` per 80-col Arabic line).
-- **[docs/VERIFICATION_MATRIX.md](./docs/VERIFICATION_MATRIX.md)** — Adversarial & torture suites, ConPTY tests, and fuzzing targets (`go test -race ./...`).
+| Language / Script | `bayan` v1 (`v0.4.2`) | `bayan-v2` |
+| :--- | :--- | :--- |
+| **Arabic (العربية)** | **Supported** (contextual shaping, Lam-Alef ligatures, Tashkeel, mixed code/path isolation) | **Supported** (Unicode 18.0.0 UAX #9 + contextual shaper) |
+| **Persian, Urdu, Kurdish, Pashto, Sindhi, Uyghur, Jawi** | Not targeted in v1 maintenance | **Supported (8 Perso-Arabic scripts)** in [`Mido191020/bayan-v2`](https://github.com/Mido191020/bayan-v2) |
+
+---
 
 ## Accessibility (Screen-Reader First)
 
-Most terminal Arabic/RTL workarounds reverse characters visually and emit Unicode Presentation Forms (`U+FE70–U+FEFF`), which breaks screen readers (NVDA, JAWS, Windows Narrator) and turns terminal output into unreadable gibberish for blind and visually impaired developers.
+Most terminal Arabic/RTL workarounds reverse characters visually and emit Unicode Presentation Forms (`U+FE70–U+FEFF`), which breaks screen readers (NVDA, JAWS, Windows Narrator).
 
-Bayan is designed to stay accessible out of the box:
-- **Automatic detection on Windows:** Detects active screen readers via Windows accessibility APIs and automatically switches to logical-order passthrough.
-- **Explicit override:** Pass `--a11y` (or `--accessible`) or set `BAYAN_ACCESSIBLE=1` to force clean, logical-order UTF-8 output so screen readers pronounce Arabic and mixed Arabic/English text naturally.
+Bayan stays accessible out of the box:
+- **Automatic detection on Windows:** Detects active screen readers via Windows accessibility APIs and switches to logical-order passthrough.
+- **Explicit override:** Pass `--a11y` (or `--accessible`) or set `BAYAN_ACCESSIBLE=1` to force clean, logical-order UTF-8 output.
 - **Security in `--a11y` mode:** In `render`, `last`, and `watch`, `--a11y` strips blocked OSC sequences (such as OSC 52 clipboard writes and color queries) while preserving clean, logical-order UTF-8; live `bayan run --a11y` uses direct passthrough for native screen-reader compatibility.
 
-## RTL Language Support & Roadmap
+## More Documentation
 
-Bayan's core engine implements the Unicode Bidirectional Algorithm (UAX #9) and UTS #55 technical-span isolation, laying the groundwork for multiple right-to-left developer communities:
-
-| Language | Status | Notes |
-| :--- | :--- | :--- |
-| **Arabic (العربية)** | **Supported (v1.0)** | Full contextual shaping, Lam-Alef ligatures, Quranic marks, mixed code/path isolation |
-| **Persian / Farsi (فارسی)** | **In Progress (v1.1 Roadmap)** | Shares UAX #9 & Arabic-script shaping; dedicated golden test vectors for Persian letters (`پ`, `چ`, `ژ`, `گ`, `ک`, `ی`) and `docs/i18n/fa/` quickstart planned next |
-| **Hebrew (עברית) & Urdu (اردو)** | **Planned** | UAX #9 reordering supported; language-specific test suites and guides on the roadmap |
-
-Contributions of native golden test cases (especially for Persian/Farsi) are welcome—see [CONTRIBUTING.md](CONTRIBUTING.md).
+- **[docs/QUICKSTART.md](./docs/QUICKSTART.md)** — Advanced flags (`--width`, `--bidi-mode`, `--accessible`), environment variables (`BAYAN_ACTIVE`, `BAYAN_BIDI_MODE`, `BAYAN_A11Y`), `bayan watch` / `bayan last --copy`, `bayan init pwsh`, and troubleshooting.
+- **[docs/architecture/ARCHITECTURE.md](./docs/architecture/ARCHITECTURE.md)** & **[docs/architecture/DESIGN.md](./docs/architecture/DESIGN.md)** — Pure-Go pipeline, security & screen-reader guards, and zero-alloc ASCII fast-path benchmarks.
+- **[docs/VERIFICATION_MATRIX.md](./docs/VERIFICATION_MATRIX.md)** — Adversarial & torture suites, ConPTY tests, and fuzzing targets (`go test -race ./...`).
 
 ## Privacy & Code Signing Policy
 
@@ -136,6 +144,6 @@ Contributions of native golden test cases (especially for Persian/Farsi) are wel
 
 ## Contributing, Security & License
 
-Contributions and gnarly Arabic/RTL edge cases are welcome — see [CONTRIBUTING.md](./CONTRIBUTING.md), [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md), [SECURITY.md](./SECURITY.md), and [CHANGELOG.md](./CHANGELOG.md).
+Contributions and Arabic/RTL edge cases are welcome — see [CONTRIBUTING.md](./CONTRIBUTING.md), [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md), [AI_POLICY.md](./AI_POLICY.md), [SECURITY.md](./SECURITY.md), and [CHANGELOG.md](./CHANGELOG.md).
 
 Licensed under the **MIT License** ([LICENSE](./LICENSE)).

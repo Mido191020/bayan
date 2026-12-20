@@ -12,12 +12,8 @@ Pick any option:
 # Option A: One-line PowerShell installer (downloads release, verifies SHA256, updates User PATH)
 irm https://raw.githubusercontent.com/Mido191020/bayan/main/install.ps1 | iex
 
-# Option B: Scoop (deferred until bucket PAT is configured)
-scoop bucket add bayan https://github.com/Mido191020/scoop-bayan
-scoop install bayan
-
-# Option C: Go (1.24+)
-go install github.com/Mido191020/bayan/cmd/bayan@latest
+# Option B: Go (1.24+)
+go install github.com/Mido191020/bayan/cmd/bayan@v0.4.2
 ```
 
 ---
@@ -54,7 +50,7 @@ bayan agy                 # Antigravity CLI in-place
 ### Pipe Multi-Line CLI Output (`git log`, logs, scripts)
 ```powershell
 git log -n 10 --oneline | bayan --width 80 -
-"خطأ 404: الملف C:\dev\bayan\cmd\bayan\main.go غير موجود" | bayan --width 78 -
+"خطأ 404: الملف C:\projects\app\main.go غير موجود" | bayan --width 78 -
 ```
 Piped stdin (`-`) retains line separation (`\r\n` normalized to `\n`; it does not collapse multi-line CLI output into a single Markdown paragraph).
 

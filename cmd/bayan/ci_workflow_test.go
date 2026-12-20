@@ -46,8 +46,8 @@ func TestCICDWorkflowsAndInstallerInvariants(t *testing.T) {
 		"test/vtharness",
 		"install.ps1",
 		"scripts/manual_matrix_check.ps1",
-		"actions/checkout@v7",
-		"actions/setup-go@v7",
+		"actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7",
+		"actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7",
 	} {
 		if !strings.Contains(ci, want) {
 			t.Errorf("ci.yml missing %q", want)
@@ -60,9 +60,9 @@ func TestCICDWorkflowsAndInstallerInvariants(t *testing.T) {
 	}
 	rel := string(relBytes)
 	for _, want := range []string{
-		"actions/checkout@v7",
-		"actions/setup-go@v7",
-		"actions/attest-build-provenance@v4",
+		"actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7",
+		"actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7",
+		"actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4",
 		"id-token: write",
 		"attestations: write",
 		"dist/checksums.txt",

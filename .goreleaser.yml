@@ -7,7 +7,7 @@ before:
     - go vet ./...
 
 builds:
-  - id: bayan
+  - id: bayan-unix
     main: ./cmd/bayan
     binary: bayan
     env:
@@ -18,7 +18,6 @@ builds:
     ldflags:
       - -s -w -X main.version={{.Tag}}
     goos:
-      - windows
       - linux
       - darwin
     goarch:
@@ -27,6 +26,23 @@ builds:
     ignore:
       - goos: darwin
         goarch: amd64
+
+  - id: bayan-windows
+    main: ./cmd/bayan
+    binary: bayan
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+      - -pgo=cmd/bayan/default.pgo
+    # NEVER pass -s -w, UPX, or garble on Windows (Defender Wacatac!ml false-positive ban)
+    ldflags:
+      - -X main.version={{.Tag}}
+    goos:
+      - windows
+    goarch:
+      - amd64
+      - arm64
 
 archives:
   - id: bayan-archive
