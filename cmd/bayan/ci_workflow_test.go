@@ -1,11 +1,81 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
+
+var (
+	workflowUsesLineRe = regexp.MustCompile(`^\s*-?\s*uses:\s*([^\s#]+)`)
+	pinnedActionRefRe  = regexp.MustCompile(`^([^@\s]+)@([0-9a-f]{40})$`)
+)
+
+func verifyWorkflowActionPinning(workflowName, content string, requiredActions []string) error {
+	found := make(map[string]bool)
+	lines := strings.Split(content, "\n")
+	for idx, rawLine := range lines {
+		line := strings.TrimRight(rawLine, "\r")
+		m := workflowUsesLineRe.FindStringSubmatch(line)
+		if m == nil {
+			continue
+		}
+		ref := strings.Trim(m[1], `"'`)
+		pm := pinnedActionRefRe.FindStringSubmatch(ref)
+		if pm == nil {
+			return fmt.Errorf("%s:%d uses unpinned or non-40-hex action ref %q", workflowName, idx+1, ref)
+		}
+		found[pm[1]] = true
+	}
+	for _, req := range requiredActions {
+		if !found[req] {
+			return fmt.Errorf("%s missing required pinned action %q", workflowName, req)
+		}
+	}
+	return nil
+}
+
+func TestVerifyWorkflowActionPinning(t *testing.T) {
+	t.Run("simulated dependabot SHA bump passes", func(t *testing.T) {
+		yml := `
+jobs:
+  test:
+    steps:
+      - uses: actions/checkout@0123456789abcdef0123456789abcdef01234567 # v7
+      - uses: actions/setup-go@fedcba9876543210fedcba9876543210fedcba98 # v7
+`
+		if err := verifyWorkflowActionPinning("ci.yml", yml, []string{"actions/checkout", "actions/setup-go"}); err != nil {
+			t.Fatalf("expected bumped 40-hex SHA to pass, got: %v", err)
+		}
+	})
+
+	t.Run("floating version tag fails", func(t *testing.T) {
+		yml := `
+jobs:
+  test:
+    steps:
+      - uses: actions/checkout@v7
+`
+		if err := verifyWorkflowActionPinning("ci.yml", yml, []string{"actions/checkout"}); err == nil {
+			t.Fatalf("expected floating tag actions/checkout@v7 to fail")
+		}
+	})
+
+	t.Run("floating branch ref fails", func(t *testing.T) {
+		yml := `
+jobs:
+  test:
+    steps:
+      - uses: actions/checkout@main
+`
+		if err := verifyWorkflowActionPinning("ci.yml", yml, []string{"actions/checkout"}); err == nil {
+			t.Fatalf("expected floating branch actions/checkout@main to fail")
+		}
+	})
+}
 
 func repoRoot(t *testing.T) string {
 	t.Helper()
@@ -46,12 +116,16 @@ func TestCICDWorkflowsAndInstallerInvariants(t *testing.T) {
 		"test/vtharness",
 		"install.ps1",
 		"scripts/manual_matrix_check.ps1",
-		"actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7",
-		"actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7",
 	} {
 		if !strings.Contains(ci, want) {
 			t.Errorf("ci.yml missing %q", want)
 		}
+	}
+	if err := verifyWorkflowActionPinning("ci.yml", ci, []string{
+		"actions/checkout",
+		"actions/setup-go",
+	}); err != nil {
+		t.Errorf("ci.yml action pinning: %v", err)
 	}
 
 	relBytes, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "release.yml"))
@@ -60,9 +134,6 @@ func TestCICDWorkflowsAndInstallerInvariants(t *testing.T) {
 	}
 	rel := string(relBytes)
 	for _, want := range []string{
-		"actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7",
-		"actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7",
-		"actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4",
 		"id-token: write",
 		"attestations: write",
 		"dist/checksums.txt",
@@ -72,6 +143,15 @@ func TestCICDWorkflowsAndInstallerInvariants(t *testing.T) {
 		if !strings.Contains(rel, want) {
 			t.Errorf("release.yml missing %q", want)
 		}
+	}
+	if err := verifyWorkflowActionPinning("release.yml", rel, []string{
+		"actions/checkout",
+		"actions/setup-go",
+		"sigstore/cosign-installer",
+		"goreleaser/goreleaser-action",
+		"actions/attest-build-provenance",
+	}); err != nil {
+		t.Errorf("release.yml action pinning: %v", err)
 	}
 
 	instBytes, err := os.ReadFile(filepath.Join(root, "install.ps1"))
