@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"debug/buildinfo"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -54,8 +55,16 @@ func TestCLISubcommandsEndToEnd(t *testing.T) {
 		if err != nil {
 			t.Fatalf("--version failed: %v", err)
 		}
-		if !strings.HasPrefix(string(out), "bayan v") {
-			t.Fatalf("unexpected --version output: %q", string(out))
+		info, err := buildinfo.ReadFile(bin)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := info.Main.Version
+		if want == "" || want == "(devel)" {
+			want = "dev"
+		}
+		if got := strings.TrimSpace(string(out)); got != "bayan "+want {
+			t.Fatalf("--version = %q, want bayan %s", got, want)
 		}
 	})
 

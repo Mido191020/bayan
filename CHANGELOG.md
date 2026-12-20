@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Linked the AI contribution policy from the pull request template using the full repository URL.
+
+## [0.4.2] - 2026-12-15
+
+### Added
+- `bayan doctor --fix` safe JSONC font repair for Windows Terminal and VS Code with `[y/N]` confirmation and `.bayan.bak` backups.
+- Embedded Windows application manifest (`.syso`), 10-point `bayan doctor` diagnostics, `--a11y` flag registration, and OSS governance files (`AI_POLICY.md`, Dependabot).
+- Real terminal screenshots (`docs/assets/before-after.png`, `docs/assets/showcase.png`).
+
+### Fixed
+- Hardened VT500/OSC 52/C1/UTF-8 stream parsing, ConPTY shutdown races, DLL loader hardening, and piped multi-line preservation (`BAYAN_ACTIVE=1`).
+- Multi-row wrapped table cells, narrow table clamping, and nested OSC fragment isolation.
+- Upgraded `goreleaser/goreleaser-action`.
+
+## [0.4.1] - 2026-12-14
+
+### Changed
+- Decomposed `StreamFilter`, VT parser, and sync probe into modular files with expanded BiDi/PTY/term parity tests and `docs/VERIFICATION_MATRIX.md`.
+
+### Fixed
+- Blocked ESC-aborted and ASCII-line OSC 52 clipboard bypasses.
+- Added Mintty native-BiDi bypass, 3-path/fallback font detection in `bayan doctor`, and `install.ps1` hardening.
+
 ## [0.4.0] - 2026-12-13
 
 ### Added
@@ -77,7 +101,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Initial release of `bayan` with AGY transcript discovery, JSONL parsing, path-traversal validation, and initial BiDi direction classification.
 
-[Unreleased]: https://github.com/Mido191020/bayan/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/Mido191020/bayan/compare/v0.4.2...HEAD
+[0.4.2]: https://github.com/Mido191020/bayan/releases/tag/v0.4.2
+[0.4.1]: https://github.com/Mido191020/bayan/releases/tag/v0.4.1
 [0.4.0]: https://github.com/Mido191020/bayan/releases/tag/v0.4.0
 [0.3.1]: https://github.com/Mido191020/bayan/releases/tag/v0.3.1
 [0.3.0]: https://github.com/Mido191020/bayan/releases/tag/v0.3.0
