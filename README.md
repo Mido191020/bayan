@@ -18,6 +18,12 @@
 
 ![bayan before and after Arabic RTL rendering in Windows Terminal](./docs/assets/before-after.png)
 
+### Live Demo Video
+
+[![Watch Bayan in Action on YouTube](https://img.youtube.com/vi/YzhYHqYjnKw/maxresdefault.jpg)](https://www.youtube.com/watch?v=YzhYHqYjnKw)
+
+*(Click thumbnail to watch Bayan live on YouTube)*
+
 <details>
 <summary><strong>More real-world output:</strong> Tashkeel, Windows paths, JSON, <code>git commit</code>, Lam-Alef &amp; colored streaming</summary>
 
